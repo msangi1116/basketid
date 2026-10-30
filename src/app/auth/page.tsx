@@ -38,7 +38,9 @@ export default function AuthPage() {
   }
 
   useEffect(() => {
-    loadProfile();
+    (async () => {
+      await loadProfile();
+    })();
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
