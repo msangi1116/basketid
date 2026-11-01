@@ -9,6 +9,7 @@ import SectionCard from "@/components/SectionCard";
 import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
 import ProvenanceChip from "@/components/ProvenanceChip";
+import { roleLabel } from "@/lib/roles";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 const POSITION_NAMES: Record<string, string> = {
@@ -267,6 +268,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const [role, setRole] = useState<string | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
   const [achievements, setAchievements] = useState<AchievementRow[]>([]);
@@ -327,6 +329,14 @@ export default function ProfilePage() {
         return;
       }
       setUserId(user.id);
+      // Only players have a player profile; other roles get a short note instead of the form
+      const { data: appUser } = await supabase.from("app_user").select("role").eq("id", user.id).maybeSingle();
+      const userRole = (appUser?.role as string | undefined) ?? null;
+      setRole(userRole);
+      if (userRole !== "player") {
+        setLoading(false);
+        return;
+      }
       const { data, error } = await supabase
         .from("athlete")
         .select(COLUMNS)
@@ -513,6 +523,21 @@ export default function ProfilePage() {
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need an account to build your player profile.</p>
           <Button href="/auth">Sign in</Button>
+        </SectionCard>
+      </PageShell>
+    );
+  }
+
+  if (role !== "player") {
+    return (
+      <PageShell>
+        <SectionCard title="Not a player account">
+          <p className="mb-4">
+            Player profiles are for players. Your role is {role ? roleLabel(role) : "not set"}.
+          </p>
+          <Button href="/auth" variant="secondary">
+            Back to my account
+          </Button>
         </SectionCard>
       </PageShell>
     );

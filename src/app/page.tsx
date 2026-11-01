@@ -4,6 +4,8 @@ import Logo from "@/components/Logo";
 import Button from "@/components/Button";
 import SectionCard from "@/components/SectionCard";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
+// The only client code on this page: the buttons that depend on who is signed in
+import AccountNav, { HeroAccountButton } from "@/components/AccountNav";
 
 const navLink =
   "hidden min-h-12 items-center rounded-lg px-2 text-sm font-semibold text-circuit-soft hover:underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit md:inline-flex";
@@ -40,12 +42,7 @@ export default function Home() {
           <a href="#for-scouts" className={navLink}>
             For scouts
           </a>
-          <Button href="/auth" variant="secondary" size="sm">
-            Sign in
-          </Button>
-          <Button href="/auth" size="sm">
-            Create profile
-          </Button>
+          <AccountNav />
         </>
       }
     >
@@ -60,7 +57,7 @@ export default function Home() {
               One secure profile that follows you from school courts to the league.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button href="/auth">Create my profile</Button>
+              <HeroAccountButton />
               <Button href="#how-it-works" variant="secondary">
                 See how it works
               </Button>

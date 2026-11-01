@@ -6,6 +6,7 @@ import PageShell from "@/components/PageShell";
 import FormField from "@/components/FormField";
 import Button from "@/components/Button";
 import SectionCard from "@/components/SectionCard";
+import { roleLabel } from "@/lib/roles";
 
 const supabase = createBrowserClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -101,12 +102,17 @@ export default function AuthPage() {
             <div>
               <dt className="text-sm text-steel">Role</dt>
               <dd>
-                {profile ? ROLE_LABELS[profile.role] ?? profile.role : "(loading)"}
+                {profile ? roleLabel(profile.role) : "(loading)"}
               </dd>
             </div>
           </dl>
           <div className="mt-6 flex flex-col gap-3">
-            <Button href="/profile">Go to my profile</Button>
+            {profile?.role === "player" && <Button href="/profile">Go to my profile</Button>}
+            {profile?.role === "league_admin" && (
+              <Button href="/admin" variant="secondary">
+                Go to admin
+              </Button>
+            )}
             <Button variant="secondary" onClick={handleSignOut}>
               Sign out
             </Button>
@@ -255,7 +261,3 @@ const ROLES = [
   },
 ];
 
-const ROLE_LABELS: Record<string, string> = {
-  player: "Player",
-  team_manager: "Team Manager",
-};
