@@ -127,7 +127,9 @@ async function PublicProfile({
       .from("field_provenance")
       .select("field_name, provenance")
       .eq("table_name", "athlete")
-      .eq("record_id", athlete.id),
+      .eq("record_id", athlete.id)
+      // Newest first, so the first row found for a field is its current label
+      .order("set_at", { ascending: false }),
   ]);
 
   const ageGroup = (ageGroupResult.data as string | null) ?? null;

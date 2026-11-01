@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
 import SectionCard from "@/components/SectionCard";
-import FormField, { inputClass } from "@/components/FormField";
+import FormField from "@/components/FormField";
+import SelectField from "@/components/SelectField";
+import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import Button from "@/components/Button";
 
 // This page only hides admin tools from the screen.
@@ -24,7 +26,6 @@ type Game = {
   venue: string | null;
   status: string | null;
 };
-type Msg = { kind: "success" | "error"; text: string } | null;
 
 // ---------- validation ----------
 
@@ -294,7 +295,7 @@ export default function AdminPage() {
         <p className="text-steel">Set up seasons, teams, managers and games.</p>
       </div>
 
-      {loadError && <Message msg={{ kind: "error", text: loadError }} />}
+      {loadError && <StatusMessage msg={{ kind: "error", text: loadError }} />}
 
       {/* 1. Seasons */}
       <SectionCard title="League or season">
@@ -326,7 +327,7 @@ export default function AdminPage() {
           <Button type="submit" disabled={busy === "season"} className="w-full">
             {busy === "season" ? "Saving…" : "Add season"}
           </Button>
-          {seasonMsg && <Message msg={seasonMsg} />}
+          {seasonMsg && <StatusMessage msg={seasonMsg} />}
         </form>
         <List title="Existing seasons" empty="No seasons yet.">
           {seasons.map((s) => (
@@ -355,7 +356,7 @@ export default function AdminPage() {
           <Button type="submit" disabled={busy === "team"} className="w-full">
             {busy === "team" ? "Saving…" : "Add team"}
           </Button>
-          {teamMsg && <Message msg={teamMsg} />}
+          {teamMsg && <StatusMessage msg={teamMsg} />}
         </form>
         <List title="Existing teams" empty="No teams yet.">
           {teams.map((t) => (
@@ -405,7 +406,7 @@ export default function AdminPage() {
         )}
         {assignMsg && (
           <div className="mt-4">
-            <Message msg={assignMsg} />
+            <StatusMessage msg={assignMsg} />
           </div>
         )}
         <List title="Current assignments" empty="No managers assigned yet.">
@@ -485,7 +486,7 @@ export default function AdminPage() {
         )}
         {gameMsg && (
           <div className="mt-4">
-            <Message msg={gameMsg} />
+            <StatusMessage msg={gameMsg} />
           </div>
         )}
         <List title="Scheduled games" empty="No games yet.">
@@ -505,58 +506,6 @@ export default function AdminPage() {
 }
 
 // ---------- small pieces used only on this page ----------
-
-function Message({ msg }: { msg: NonNullable<Msg> }) {
-  const isError = msg.kind === "error";
-  return (
-    <div
-      role={isError ? "alert" : "status"}
-      className={`rounded-xl border bg-surface px-4 py-3 text-sm ${
-        isError ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-[#6EE7A8] text-[#8EF0BE]"
-      }`}
-    >
-      {isError ? (
-        <>
-          <span className="font-semibold">Error: </span>
-          {msg.text}
-        </>
-      ) : (
-        <span className="font-semibold">{msg.text}</span>
-      )}
-    </div>
-  );
-}
-
-function SelectField({
-  label,
-  placeholder,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  placeholder: string;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-sm font-semibold">
-        {label}
-      </label>
-      <select id={id} className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} required>
-        <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 function List({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
   return (

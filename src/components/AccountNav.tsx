@@ -29,23 +29,6 @@ export function useAccount() {
   return account;
 }
 
-// Team pages don't exist yet, so this looks like a button but does nothing.
-function MyTeamSoon({ size }: { size: "sm" | "md" }) {
-  return (
-    <Button size={size} disabled title="The team page is coming soon">
-      My team{" "}
-      {size === "sm" ? (
-        <>
-          <span className="sm:hidden">(soon)</span>
-          <span className="hidden sm:inline">(coming soon)</span>
-        </>
-      ) : (
-        "(coming soon)"
-      )}
-    </Button>
-  );
-}
-
 // Buttons for the top bar (PageShell `actions`)
 export default function AccountNav() {
   const { signedIn, role } = useAccount();
@@ -73,7 +56,11 @@ export default function AccountNav() {
           My profile
         </Button>
       )}
-      {role === "team_manager" && <MyTeamSoon size="sm" />}
+      {role === "team_manager" && (
+        <Button href="/team" size="sm">
+          My team
+        </Button>
+      )}
       {role === "league_admin" && (
         <Button href="/admin" size="sm">
           Admin
@@ -88,7 +75,7 @@ export function HeroAccountButton() {
   const { signedIn, role } = useAccount();
 
   if (signedIn && role === "player") return <Button href="/profile">My profile</Button>;
-  if (signedIn && role === "team_manager") return <MyTeamSoon size="md" />;
+  if (signedIn && role === "team_manager") return <Button href="/team">My team</Button>;
   if (signedIn && role === "league_admin") return <Button href="/admin">Admin</Button>;
   return <Button href="/auth">Create my profile</Button>;
 }
