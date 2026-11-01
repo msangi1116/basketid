@@ -15,7 +15,7 @@ export default function PageShell({ width = "narrow", actions, children }: Props
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="border-b border-line bg-court">
-        <div className={`${column} flex min-h-16 items-center justify-between gap-4`}>
+        <div className={`${column} flex min-h-16 items-center justify-between gap-3`}>
           <Link
             href="/"
             aria-label="BasketID home"
@@ -23,7 +23,7 @@ export default function PageShell({ width = "narrow", actions, children }: Props
           >
             <Logo />
           </Link>
-          {actions && <nav className="flex items-center gap-2">{actions}</nav>}
+          {actions && <nav className="flex items-center gap-1 sm:gap-2">{actions}</nav>}
         </div>
       </header>
       <main className={`${column} flex flex-1 flex-col gap-4 py-6`}>{children}</main>
