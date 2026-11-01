@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
+import PageShell from "@/components/PageShell";
+import FormField from "@/components/FormField";
+import Button from "@/components/Button";
+import SectionCard from "@/components/SectionCard";
 
 const supabase = createBrowserClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -69,83 +73,189 @@ export default function AuthPage() {
     await loadProfile();
   }
 
-  const box = { display: "grid", gap: 12, maxWidth: 360 } as const;
-  const field = {
-    padding: 8,
-    color: "#000",
-    background: "#fff",
-    border: "1px solid #888",
-    borderRadius: 4,
-  } as const;
+  // Every message that is not one of our own success messages came from Supabase as an error.
+  const isError = message !== "" && !SUCCESS_MESSAGES.includes(message);
 
   return (
-    <main style={{ padding: 24 }}>
-      <h1>BasketID account</h1>
+    <PageShell>
+      <div className="flex flex-col gap-2">
+        <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
+          Your basketball record. <span className="text-ball">Verified.</span>
+        </h1>
+        <p className="text-steel">
+          One trusted profile for players, teams and scouts.
+        </p>
+      </div>
 
       {signedInEmail ? (
-        <div style={box}>
-          <p>Signed in as {signedInEmail}</p>
-          <p>Name: {profile?.full_name || "(none)"}</p>
-          <p>Role: {profile?.role ?? "(loading)"}</p>
-          <button onClick={handleSignOut} style={{ padding: 8 }}>
-            Sign out
-          </button>
-        </div>
+        <SectionCard title="You are signed in">
+          <dl className="grid gap-3">
+            <div>
+              <dt className="text-sm text-steel">Email</dt>
+              <dd className="break-all">{signedInEmail}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-steel">Name</dt>
+              <dd>{profile?.full_name || "(none)"}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-steel">Role</dt>
+              <dd>
+                {profile ? ROLE_LABELS[profile.role] ?? profile.role : "(loading)"}
+              </dd>
+            </div>
+          </dl>
+          <div className="mt-6 flex flex-col gap-3">
+            <Button href="/profile">Go to my profile</Button>
+            <Button variant="secondary" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          </div>
+        </SectionCard>
       ) : (
-        <form onSubmit={handleSubmit} style={box}>
-          <p>{mode === "signup" ? "Create an account" : "Sign in"}</p>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <div
+            role="group"
+            aria-label="Choose create account or sign in"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1"
+          >
+            {(["signup", "signin"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={`min-h-12 rounded-lg border font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit ${
+                  mode === m
+                    ? "border-circuit bg-raised text-chalk"
+                    : "border-transparent text-steel hover:text-chalk"
+                }`}
+              >
+                {m === "signup" ? "Create account" : "Sign in"}
+              </button>
+            ))}
+          </div>
+
           {mode === "signup" && (
-            <>
-              <input
-                style={field}
-                placeholder="Full name"
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-2 text-sm font-semibold">I am a</legend>
+              {ROLES.map((r) => (
+                <label
+                  key={r.value}
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-circuit ${
+                    role === r.value
+                      ? "border-ball bg-raised"
+                      : "border-line bg-surface"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="role"
+                    value={r.value}
+                    checked={role === r.value}
+                    onChange={(e) => setRole(e.target.value)}
+                    className="mt-1 size-5 accent-ball"
+                  />
+                  <span className="flex flex-col gap-1">
+                    <span className="font-semibold">{r.label}</span>
+                    <span className="text-sm text-steel">{r.description}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+
+          <div className="flex flex-col gap-4">
+            {mode === "signup" && (
+              <FormField
+                label="Full name"
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
               />
-              <select
-                style={field}
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                <option value="player">Player</option>
-                <option value="team_manager">Team Manager</option>
-              </select>
-            </>
-          )}
-          <input
-            style={field}
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            style={field}
-            type="password"
-            placeholder="Password (8+ characters)"
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button type="submit" style={{ padding: 8 }}>
-            {mode === "signup" ? "Sign up" : "Sign in"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
-            style={{ padding: 8 }}
-          >
-            {mode === "signup"
-              ? "I already have an account"
-              : "I need an account"}
-          </button>
+            )}
+            <FormField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <FormField
+              label="Password"
+              type="password"
+              hint="At least 8 characters."
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <Button type="submit" className="w-full">
+            {mode === "signup" ? "Create account" : "Sign in"}
+          </Button>
         </form>
       )}
 
-      {message && <p style={{ marginTop: 16 }}>{message}</p>}
-    </main>
+      {message && (
+        <div
+          role={isError ? "alert" : "status"}
+          className={`rounded-2xl border bg-surface p-4 text-sm ${
+            isError ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-[#6EE7A8] text-[#8EF0BE]"
+          }`}
+        >
+          <span className="font-semibold">{isError ? "Error: " : "Success: "}</span>
+          {message}
+        </div>
+      )}
+
+      {!signedInEmail && (
+        <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-sm text-steel">
+          <svg
+            width={20}
+            height={20}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="mt-0.5 shrink-0 text-circuit"
+          >
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          <p>
+            Your profile is private until you choose to make it public. We never
+            show your date of birth, phone number or address.
+          </p>
+        </div>
+      )}
+    </PageShell>
   );
 }
+
+const SUCCESS_MESSAGES = ["Account created.", "Signed in.", "Signed out."];
+
+const ROLES = [
+  {
+    value: "player",
+    label: "Player",
+    description: "Build your record and share it with scouts.",
+  },
+  {
+    value: "team_manager",
+    label: "Team Manager",
+    description: "Manage your roster and verify your players' details.",
+  },
+];
+
+const ROLE_LABELS: Record<string, string> = {
+  player: "Player",
+  team_manager: "Team Manager",
+};
