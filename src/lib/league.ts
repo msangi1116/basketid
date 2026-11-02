@@ -28,7 +28,8 @@ export type Result = {
 export type PlayerStat = {
   athlete_id: string;
   full_name: string;
-  profile_code: string;
+  // null for listed players without a public profile
+  profile_code: string | null;
   team_name: string | null;
   games: number;
   ppg: number;
@@ -103,15 +104,16 @@ export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 // ---------- teams ----------
 
 export type Team = { id: string; name: string; region: string | null };
+// From the team_roster_public view: public profiles and listed players.
+// profile_code and playing_position are null for listed players without a public profile.
 export type RosterPlayer = {
   athlete_id: string;
   jersey_number: number | null;
-  athlete: {
-    full_name: string;
-    profile_code: string;
-    playing_position: string | null;
-    photo_path: string | null;
-  } | null;
+  full_name: string;
+  profile_code: string | null;
+  playing_position: string | null;
+  has_profile: boolean;
+  photo_path: string | null;
 };
 
 export async function getSeasons(supabase: SupabaseClient) {
@@ -151,20 +153,29 @@ export async function getTeamRecords(supabase: SupabaseClient, teamId: string) {
   return (data as (Omit<Standing, "team_id" | "team_name"> & { season_id: string })[] | null) ?? [];
 }
 
-// Public players on the team's roster for one season, by jersey number
-export async function getRoster(supabase: SupabaseClient, teamId: string, seasonId: string) {
+// Photos only for players with a public profile; nothing else is ever read about listed players
+async function photosFor(supabase: SupabaseClient, profileIds: string[]) {
+  if (profileIds.length === 0) return new Map<string, string | null>();
+  const { data } = await supabase.from("athlete").select("id, photo_path").in("id", profileIds);
+  return new Map(((data as { id: string; photo_path: string | null }[] | null) ?? []).map((a) => [a.id, a.photo_path]));
+}
+
+// Public profiles and listed players on the team's roster for one season, by jersey number
+export async function getRoster(supabase: SupabaseClient, teamId: string, seasonId: string): Promise<RosterPlayer[]> {
   const { data } = await supabase
-    .from("roster_entry")
-    .select("athlete_id, jersey_number, athlete:athlete_id(full_name, profile_code, playing_position, photo_path)")
+    .from("team_roster_public")
+    .select("athlete_id, jersey_number, full_name, profile_code, playing_position, has_profile")
     .eq("team_id", teamId)
     .eq("season_id", seasonId)
     .order("jersey_number");
-  return ((data as unknown as RosterPlayer[] | null) ?? []).filter((r) => r.athlete);
+  const rows = (data as Omit<RosterPlayer, "photo_path">[] | null) ?? [];
+  const photos = await photosFor(supabase, rows.filter((r) => r.has_profile && r.profile_code).map((r) => r.athlete_id));
+  return rows.map((r) => ({ ...r, photo_path: r.has_profile ? photos.get(r.athlete_id) ?? null : null }));
 }
 
-// Seasons in which the team has any public roster rows
+// Seasons in which the team has any public or listed players
 export async function getRosterSeasonIds(supabase: SupabaseClient, teamId: string) {
-  const { data } = await supabase.from("roster_entry").select("season_id").eq("team_id", teamId);
+  const { data } = await supabase.from("team_roster_public").select("season_id").eq("team_id", teamId);
   return [...new Set(((data as { season_id: string }[] | null) ?? []).map((r) => r.season_id))];
 }
 
@@ -176,6 +187,34 @@ export async function getTeamResults(supabase: SupabaseClient, teamId: string, l
     .order("game_date", { ascending: false })
     .limit(limit);
   return (data as Result[] | null) ?? [];
+}
+
+// Headline numbers for the home page. The database only counts what the public may see.
+export async function getLiveCounts(supabase: SupabaseClient) {
+  const [games, players, teams] = await Promise.all([
+    supabase.from("official_results").select("game_id", { count: "exact", head: true }),
+    supabase.from("athlete").select("id", { count: "exact", head: true }),
+    supabase.from("team").select("id", { count: "exact", head: true }),
+  ]);
+  return { games: games.count ?? 0, players: players.count ?? 0, teams: teams.count ?? 0 };
+}
+
+export type FeaturedPlayer = PlayerStat & { playing_position: string | null; photo_path: string | null };
+
+// The season's top scorers (public profiles and listed players). Position and photo are read
+// only for players with a public profile; listed players show just their name and stats.
+export async function getFeaturedPlayers(supabase: SupabaseClient, seasonId: string, limit: number) {
+  const top = await getTopPlayers(supabase, seasonId, "ppg", limit);
+  const profileIds = top.filter((p) => p.profile_code).map((p) => p.athlete_id);
+  if (profileIds.length === 0) return top.map((p) => ({ ...p, playing_position: null, photo_path: null }));
+  const { data } = await supabase.from("athlete").select("id, playing_position, photo_path").in("id", profileIds);
+  const extra = new Map(
+    ((data as { id: string; playing_position: string | null; photo_path: string | null }[] | null) ?? []).map((a) => [a.id, a])
+  );
+  return top.map((p) => {
+    const a = p.profile_code ? extra.get(p.athlete_id) : undefined;
+    return { ...p, playing_position: a?.playing_position ?? null, photo_path: a?.photo_path ?? null };
+  });
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

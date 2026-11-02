@@ -46,10 +46,19 @@ type RosterRow = {
   id: string;
   athlete_id: string;
   jersey_number: number | null;
-  athlete: { full_name: string; playing_position: string | null } | null;
+  athlete: {
+    full_name: string;
+    playing_position: string | null;
+    league_listed: boolean;
+    public_profile: boolean;
+  } | null;
 };
 type FoundAthlete = { id: string; full_name: string; playing_position: string | null };
-type VerifyAthlete = Record<VerifyField, string | number | null> & { id: string; photo_path: string | null };
+type VerifyAthlete = Record<VerifyField, string | number | null> & {
+  id: string;
+  photo_path: string | null;
+  league_listed: boolean;
+};
 
 // ---------- validation ----------
 
@@ -141,6 +150,7 @@ export default function TeamPage() {
   const [labels, setLabels] = useState<Partial<Record<VerifyField, ProvenanceKind>>>({});
   const [checked, setChecked] = useState<VerifyField[]>([]);
   const [verifyMsg, setVerifyMsg] = useState<Msg>(null);
+  const [listMsg, setListMsg] = useState<Msg>(null);
 
   const [busy, setBusy] = useState("");
 
@@ -191,7 +201,7 @@ export default function TeamPage() {
   async function loadRoster(team: string, season: string) {
     const { data, error } = await supabase
       .from("roster_entry")
-      .select("id, athlete_id, jersey_number, athlete:athlete_id(full_name, playing_position)")
+      .select("id, athlete_id, jersey_number, athlete:athlete_id(full_name, playing_position, league_listed, public_profile)")
       .eq("team_id", team)
       .eq("season_id", season)
       .order("jersey_number");
@@ -221,7 +231,7 @@ export default function TeamPage() {
     const [a, p] = await Promise.all([
       supabase
         .from("athlete")
-        .select(`id, photo_path, ${VERIFY_FIELDS.map(([f]) => f).join(", ")}`)
+        .select(`id, photo_path, league_listed, ${VERIFY_FIELDS.map(([f]) => f).join(", ")}`)
         .eq("id", athleteId)
         .maybeSingle(),
       supabase
@@ -392,6 +402,24 @@ export default function TeamPage() {
     }
   }
 
+  // A normal athlete update, so the change is recorded in the audit log
+  async function setListed(listed: boolean) {
+    if (!verifyAthlete) return;
+    setListMsg(null);
+    setBusy("listing");
+    const { error } = await supabase.from("athlete").update({ league_listed: listed }).eq("id", verifyAthlete.id);
+    setBusy("");
+    if (error) return setListMsg({ kind: "error", text: error.message });
+    setVerifyAthlete((a) => (a ? { ...a, league_listed: listed } : a));
+    await loadRoster(teamId, seasonId);
+    setListMsg({
+      kind: "success",
+      text: listed
+        ? "Saved. The player now appears in rosters and rankings with name, number, team and game stats only."
+        : "Saved. The player is no longer listed.",
+    });
+  }
+
   async function verifySelected(e: React.FormEvent) {
     e.preventDefault();
     if (!userId || !verifyAthlete) return;
@@ -501,6 +529,7 @@ export default function TeamPage() {
                           ? POSITION_NAMES[r.athlete.playing_position] ?? r.athlete.playing_position
                           : "Position not set"}
                       </p>
+                      {r.athlete && <VisibilityBadge athlete={r.athlete} />}
                     </div>
                     <Button
                       variant="secondary"
@@ -647,6 +676,7 @@ export default function TeamPage() {
                   onChange={(v) => {
                     setVerifyId(v);
                     setVerifyMsg(null);
+                    setListMsg(null);
                     loadVerify(v);
                   }}
                 />
@@ -693,6 +723,39 @@ export default function TeamPage() {
                       {busy === "verify" ? "Saving…" : "Verify selected fields"}
                     </Button>
 
+                    {/* League listing: name, number, team and game stats only, with the player's agreement */}
+                    <div className="flex flex-col gap-3 border-t border-line pt-4">
+                      <h3 className="text-sm font-semibold">League listing</h3>
+                      <label className="flex cursor-pointer items-start gap-4">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          checked={verifyAthlete.league_listed}
+                          disabled={busy === "listing"}
+                          onChange={(e) => setListed(e.target.checked)}
+                          className="peer sr-only"
+                        />
+                        <span
+                          aria-hidden
+                          className="relative mt-0.5 inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-outline bg-court transition-colors peer-checked:border-ball peer-checked:bg-ball peer-focus-visible:ring-2 peer-focus-visible:ring-circuit peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface peer-disabled:opacity-60 [&>span]:translate-x-1 peer-checked:[&>span]:translate-x-7 peer-checked:[&>span]:bg-court"
+                        >
+                          <span className="size-6 rounded-full bg-steel transition-transform" />
+                        </span>
+                        <span className="flex min-h-12 flex-col gap-1">
+                          <span className="font-semibold">
+                            List in the league (name, number, team and game stats only)
+                          </span>
+                          <span className="text-sm text-steel">
+                            {verifyAthlete.league_listed ? "Listed" : "Not listed"}
+                          </span>
+                        </span>
+                      </label>
+                      <p className="rounded-xl border border-ball/60 bg-ball/14 p-3 text-sm text-ball-soft">
+                        Only switch this on if the player (or their guardian, if under 18) agreed.
+                      </p>
+                      {listMsg && <StatusMessage msg={listMsg} />}
+                    </div>
+
                     {/* The same photo uploader players use on /profile; saved straight away */}
                     <div className="flex flex-col gap-2 border-t border-line pt-4">
                       <h3 className="text-sm font-semibold">Profile photo</h3>
@@ -716,4 +779,14 @@ export default function TeamPage() {
       )}
     </PageShell>
   );
+}
+
+// What the public can see of a rostered player: a full profile, the league listing only, or nothing
+function VisibilityBadge({ athlete }: { athlete: { public_profile: boolean; league_listed: boolean } }) {
+  const [label, style] = athlete.public_profile
+    ? ["Public profile", "border-ball text-ball-soft"]
+    : athlete.league_listed
+      ? ["Listed", "border-circuit text-circuit-soft"]
+      : ["Not shown publicly", "border-line text-steel"];
+  return <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${style}`}>{label}</span>;
 }

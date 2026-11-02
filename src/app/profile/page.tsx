@@ -47,6 +47,7 @@ type Athlete = {
   public_profile: boolean;
   profile_code: string;
   photo_path: string | null;
+  cover_path: string | null;
   instagram: string | null;
   tiktok: string | null;
   youtube: string | null;
@@ -61,7 +62,7 @@ type AchievementRow = { key: string; id?: string; title: string; when: string; d
 type HighlightRow = { key: string; id?: string; title: string; url: string };
 
 const COLUMNS =
-  "id, full_name, date_of_birth, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code, photo_path, instagram, tiktok, youtube, x_handle";
+  "id, full_name, date_of_birth, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code, photo_path, cover_path, instagram, tiktok, youtube, x_handle";
 const ACHIEVEMENT_COLUMNS = "id, title, description, achieved_on";
 const HIGHLIGHT_COLUMNS = "id, title, url";
 
@@ -312,6 +313,7 @@ export default function ProfilePage() {
   const [role, setRole] = useState<string | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
   const [photoPath, setPhotoPath] = useState<string | null>(null);
+  const [coverPath, setCoverPath] = useState<string | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
   const [achievements, setAchievements] = useState<AchievementRow[]>([]);
   const [highlights, setHighlights] = useState<HighlightRow[]>([]);
@@ -390,6 +392,7 @@ export default function ProfilePage() {
         const a = data as Athlete;
         setAthlete(a);
         setPhotoPath(a.photo_path);
+        setCoverPath(a.cover_path);
         setForm(toForm(a));
         await makeQr(a);
         try {
@@ -605,7 +608,7 @@ export default function ProfilePage() {
         {form.jersey && (
           <span
             aria-hidden
-            className="pointer-events-none absolute -top-2 right-2 font-display text-[88px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_#FF8A3D] opacity-60"
+            className="pointer-events-none absolute -top-2 right-2 font-display text-[88px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_var(--color-ball)] opacity-60"
           >
             {form.jersey}
           </span>
@@ -662,6 +665,17 @@ export default function ProfilePage() {
                 photoPath={photoPath}
                 name={form.fullName}
                 onChange={setPhotoPath}
+              />
+            </div>
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <h3 className="text-sm font-semibold">Cover picture</h3>
+              <p className="text-sm text-steel">Shown behind your name at the top of your public profile and Player Card.</p>
+              <PhotoUploader
+                variant="cover"
+                athleteId={athlete.id}
+                photoPath={coverPath}
+                name={form.fullName}
+                onChange={setCoverPath}
               />
             </div>
             <div className="flex flex-col gap-2 border-t border-line pt-4">

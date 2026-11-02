@@ -45,5 +45,5 @@ export function HeroAccountButton() {
   if (signedIn && role === "player") return <Button href="/profile">My profile</Button>;
   if (signedIn && role === "team_manager") return <Button href="/team">My team</Button>;
   if (signedIn && role === "league_admin") return <Button href="/admin">Admin</Button>;
-  return <Button href="/auth">Create my profile</Button>;
+  return <Button href="/auth">Create your profile</Button>;
 }

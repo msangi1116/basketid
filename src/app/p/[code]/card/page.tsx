@@ -23,22 +23,25 @@ import {
 
 // A print-ready A5 Player Card. Uses only what the public may read: never date of birth, phone or email.
 
-// On paper: A5 portrait, white background, dark text, orange kept for borders and accents
+// On paper: A5 portrait, white background, dark text; gold kept for the border and jersey number,
+// and a dark gold for accent text so it stays readable on white (6.4:1)
 const PRINT_CSS = `
 @page { size: A5 portrait; margin: 8mm; }
 @media print {
   html, body { background: #fff !important; }
   main { padding: 0 !important; max-width: none !important; }
-  .pc-card { background: #fff !important; color: #111 !important; border-color: #FF8A3D !important;
+  .pc-card { background: #fff !important; color: #111 !important; border-color: #E0A800 !important;
              max-width: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .pc-card * { color: #111 !important; }
   .pc-card .pc-muted { color: #444 !important; }
-  .pc-card .pc-accent { color: #C2410C !important; }
+  .pc-card .pc-accent { color: #7A5A00 !important; }
   .pc-card .pc-tile { background: #f4f4f5 !important; }
+  /* Cover band stays in colour on paper, a little shorter to keep the card on one page */
+  .pc-card .pc-cover { height: 24mm !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* One A5 page: facts in three columns and the whole card slightly smaller */
   .pc-card { zoom: 0.85; break-inside: avoid; }
   .pc-card .pc-facts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-  .pc-card .pc-jersey { -webkit-text-stroke-color: #FF8A3D !important; color: transparent !important; }
+  .pc-card .pc-jersey { -webkit-text-stroke-color: #E0A800 !important; color: transparent !important; }
 }
 `;
 
@@ -83,6 +86,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
   const profileUrl = `${base}/p/${encodeURIComponent(code)}`;
   const qr = await QRCode.toDataURL(profileUrl, { width: 240, margin: 1 });
   const photo = photoUrl(athlete.photo_path);
+  const cover = photoUrl(athlete.cover_path);
   const handles = socialLinks(athlete);
   const generated = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -113,10 +117,17 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
       </div>
 
       <article className="pc-card relative mx-auto flex w-full max-w-[460px] flex-col gap-4 overflow-hidden rounded-3xl border-2 border-ball bg-surface p-5">
+        {cover && (
+          // Header band with a fixed height, so nothing moves while the picture loads
+          <div aria-hidden className="pc-cover -mx-5 -mt-5 h-32 overflow-hidden bg-raised">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={cover} alt="" width={1600} height={900} className="size-full object-cover" />
+          </div>
+        )}
         {athlete.jersey_number !== null && (
           <span
             aria-hidden
-            className="pc-jersey pointer-events-none absolute right-4 top-2 font-display text-[96px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_#FF8A3D] opacity-70"
+            className="pc-jersey pointer-events-none absolute right-4 top-2 font-display text-[96px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_var(--color-ball)] opacity-70"
           >
             {athlete.jersey_number}
           </span>

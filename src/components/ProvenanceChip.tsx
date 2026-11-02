@@ -3,7 +3,7 @@ export type ProvenanceKind = "player_provided" | "team_verified" | "game_derived
 const STYLES: Record<ProvenanceKind, { label: string; className: string }> = {
   player_provided: {
     label: "Player-Provided",
-    className: "border-[#9DB0CF] text-player",
+    className: "border-player-line text-player",
   },
   team_verified: {
     label: "Team-Verified",

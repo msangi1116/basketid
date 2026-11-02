@@ -119,12 +119,20 @@ export function TopPlayerList({ title, statKey, rows }: { title: string; statKey
             <li key={p.athlete_id} className="flex items-center gap-3 border-b border-line py-2 last:border-0">
               <span className="w-5 shrink-0 font-display text-lg font-extrabold text-ball">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                <Link
-                  href={`/p/${p.profile_code}`}
-                  className="inline-flex min-h-12 items-center font-semibold text-circuit-soft underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit break-words"
-                >
-                  {p.full_name}
-                </Link>
+                {p.profile_code ? (
+                  <Link
+                    href={`/p/${p.profile_code}`}
+                    className="inline-flex min-h-12 items-center font-semibold text-circuit-soft underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit break-words"
+                  >
+                    {p.full_name}
+                  </Link>
+                ) : (
+                  // Listed player: name only, there is no profile to open
+                  <p className="flex min-h-12 flex-wrap items-center gap-x-2 font-semibold break-words">
+                    {p.full_name}
+                    <span className="text-xs font-normal text-steel">No profile yet</span>
+                  </p>
+                )}
                 <p className="text-xs text-steel">
                   {p.team_name ? `${p.team_name} · ` : ""}
                   {p.games} {p.games === 1 ? "game" : "games"}

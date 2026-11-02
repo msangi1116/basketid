@@ -1,19 +1,22 @@
 @import "tailwindcss";
 
-/* BasketID "Courtside Night" palette - see DESIGN.md */
+/* BasketID "Tanzania Night" palette - see DESIGN.md.
+   The token names are kept from the first palette: "ball" is the primary accent (gold),
+   "circuit" the secondary accent (orange). All text pairs meet WCAG AA. */
 @theme inline {
-  --color-court: #0A1220;      /* page background */
-  --color-surface: #111B2E;    /* cards */
-  --color-raised: #18253D;     /* tiles, selected cards */
-  --color-line: #2B3B5C;       /* card borders */
-  --color-outline: #5C7099;    /* input borders (3.5:1) */
-  --color-chalk: #EAF0FA;      /* main text */
-  --color-steel: #A9B6CC;      /* secondary text */
-  --color-ball: #FF8A3D;       /* orange: main buttons, headings, Game-Derived */
-  --color-ball-soft: #FFB27E;  /* orange text on dark chips */
-  --color-circuit: #35D0F0;    /* cyan: links, focus, Team-Verified */
-  --color-circuit-soft: #7BE0F5;
-  --color-player: #C3CFE3;     /* Player-Provided chip text */
+  --color-court: #07140F;        /* page background: deep forest night */
+  --color-surface: #0D2119;      /* cards */
+  --color-raised: #14301F;       /* tiles, selected cards */
+  --color-line: #2E4D41;         /* card borders: muted green-grey */
+  --color-outline: #62877A;      /* input borders (4.2:1 on cards) */
+  --color-chalk: #F4F1E8;        /* main text: off-white */
+  --color-steel: #B5C5BC;        /* secondary text (7.9:1 on tiles) */
+  --color-ball: #FFC72C;         /* primary accent, gold: main buttons, headings, Game-Derived */
+  --color-ball-soft: #FFD866;    /* gold text on dark chips */
+  --color-circuit: #FF8A3D;      /* secondary accent, orange: links, focus, Team-Verified */
+  --color-circuit-soft: #FFB283; /* orange text and links on dark backgrounds */
+  --color-player: #CBD5CF;       /* Player-Provided chip text (neutral) */
+  --color-player-line: #93A99F;  /* Player-Provided chip border */
   --font-display: var(--font-barlow), "Arial Narrow", sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
 }
@@ -22,4 +25,47 @@ body {
   background: var(--color-court);
   color: var(--color-chalk);
   font-family: var(--font-sans);
+}
+
+/* Subtle motion, CSS only. Without motion support (or with "reduce motion" on) everything simply shows. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* On page load, for the hero */
+  .rise {
+    animation: rise-in 0.6s ease-out both;
+  }
+  .rise-delay {
+    animation-delay: 0.15s;
+  }
+
+  /* As a section scrolls into view (browsers without scroll-linked animation skip this) */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+
+  /* Cards lift a little under the pointer */
+  .lift {
+    transition:
+      transform 0.2s ease,
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.7);
+  }
 }

@@ -74,22 +74,21 @@ async function TeamDetail({ params }: { params: Promise<{ id: string }> }) {
 
       <SectionCard title={rosterSeason ? `Roster · ${rosterSeason.name}` : "Roster"}>
         {roster.length === 0 ? (
-          <p className="text-steel">No public players on this roster yet.</p>
+          <p className="text-steel">No public or listed players on this roster yet.</p>
         ) : (
           <ul className="grid gap-2 md:grid-cols-2">
-            {roster.map((r) => (
-              <li key={r.athlete_id}>
-                <Link
-                  href={`/p/${r.athlete!.profile_code}`}
-                  className="flex min-h-12 items-center gap-3 rounded-xl bg-raised p-3 hover:ring-1 hover:ring-ball focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit"
-                >
-                  <Avatar name={r.athlete!.full_name} photoPath={r.athlete!.photo_path} />
+            {roster.map((r) => {
+              const inner = (
+                <>
+                  <Avatar name={r.full_name} photoPath={r.photo_path} />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold break-words">{r.athlete!.full_name}</span>
+                    <span className="block font-semibold break-words">{r.full_name}</span>
                     <span className="block text-sm text-steel">
-                      {r.athlete!.playing_position
-                        ? POSITION_NAMES[r.athlete!.playing_position] ?? r.athlete!.playing_position
-                        : "Position not set"}
+                      {r.profile_code
+                        ? r.playing_position
+                          ? POSITION_NAMES[r.playing_position] ?? r.playing_position
+                          : "Position not set"
+                        : "No profile yet"}
                     </span>
                   </span>
                   {r.jersey_number !== null && (
@@ -97,9 +96,24 @@ async function TeamDetail({ params }: { params: Promise<{ id: string }> }) {
                       <span className="sr-only">Jersey </span>#{r.jersey_number}
                     </span>
                   )}
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={r.athlete_id}>
+                  {r.profile_code ? (
+                    <Link
+                      href={`/p/${r.profile_code}`}
+                      className="flex min-h-12 items-center gap-3 rounded-xl bg-raised p-3 hover:ring-1 hover:ring-ball focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit"
+                    >
+                      {inner}
+                    </Link>
+                  ) : (
+                    // Listed player: name and number only, no profile to open
+                    <div className="flex min-h-12 items-center gap-3 rounded-xl bg-raised p-3">{inner}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </SectionCard>

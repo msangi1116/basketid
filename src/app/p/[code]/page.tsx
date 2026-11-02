@@ -178,6 +178,7 @@ async function PublicProfile({
   ]);
 
   const heroPhoto = photoUrl(athlete.photo_path);
+  const cover = photoUrl(athlete.cover_path);
   const follow = socialLinks(athlete);
   const gallery = ((galleryResult.data as { id: string; path: string; caption: string | null }[] | null) ?? [])
     .filter((g) => isPhotoPath(g.path))
@@ -234,11 +235,28 @@ async function PublicProfile({
   return (
     <>
       {/* 1. Hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4">
+      <section
+        className={`relative overflow-hidden rounded-2xl border border-line bg-surface p-4 ${cover ? "pt-40" : ""}`}
+      >
+        {cover && (
+          <>
+            {/* Behind everything; the top padding above reserves its space, so nothing moves while it loads */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cover}
+              alt=""
+              width={1600}
+              height={900}
+              className="absolute inset-0 size-full object-cover"
+            />
+            {/* Dark at the bottom, where the name and chips sit, so they stay readable */}
+            <span aria-hidden className="absolute inset-0 bg-linear-to-b from-court/10 via-court/85 to-court" />
+          </>
+        )}
         {athlete.jersey_number !== null && (
           <span
             aria-hidden
-            className="pointer-events-none absolute -top-2 right-2 font-display text-[88px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_#FF8A3D] opacity-60"
+            className="pointer-events-none absolute -top-2 right-2 font-display text-[88px] font-extrabold leading-none text-transparent [-webkit-text-stroke:2px_var(--color-ball)] opacity-60"
           >
             {athlete.jersey_number}
           </span>

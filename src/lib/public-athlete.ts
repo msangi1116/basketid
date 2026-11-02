@@ -3,7 +3,7 @@ import type { ProvenanceKind } from "@/components/ProvenanceChip";
 
 // What anonymous visitors may see of an athlete. Never add date_of_birth, phone or address here.
 export const PUBLIC_COLUMNS =
-  "id, full_name, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, bio, playing_style, former_clubs, leagues, international_ready, availability, photo_path, instagram, tiktok, youtube, x_handle";
+  "id, full_name, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, bio, playing_style, former_clubs, leagues, international_ready, availability, photo_path, cover_path, instagram, tiktok, youtube, x_handle";
 
 export type PublicAthlete = {
   id: string;
@@ -23,6 +23,7 @@ export type PublicAthlete = {
   international_ready: boolean;
   availability: string;
   photo_path: string | null;
+  cover_path: string | null;
   instagram: string | null;
   tiktok: string | null;
   youtube: string | null;

@@ -1,81 +1,126 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createBrowserClient } from "@supabase/ssr";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
 import FormField from "@/components/FormField";
 import Button from "@/components/Button";
-import SectionCard from "@/components/SectionCard";
-import { roleLabel } from "@/lib/roles";
+import StatusMessage, { type Msg } from "@/components/StatusMessage";
+import { HOME_FOR_ROLE } from "@/lib/roles";
 
-const supabase = createBrowserClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const ROLE_TRIES = 12;
+const ROLE_WAIT_MS = 800;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-type Profile = { full_name: string; role: string };
+// The role is read the same way the navigation bar does: the signed-in user, then their app_user row.
+// Right after sign-up the row can take a moment to appear, so this waits for it instead of guessing.
+// Returns null when nobody is signed in, or "unknown" if the role never shows up.
+async function findHomePage(isCancelled: () => boolean) {
+  for (let i = 0; i < ROLE_TRIES && !isCancelled(); i++) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data } = await supabase.from("app_user").select("role").eq("id", user.id).maybeSingle();
+    const role = data?.role as string | undefined;
+    if (role && HOME_FOR_ROLE[role]) return HOME_FOR_ROLE[role];
+    await wait(ROLE_WAIT_MS);
+  }
+  return "unknown";
+}
 
 export default function AuthPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup">("signup");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("player");
-  const [message, setMessage] = useState("");
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [message, setMessage] = useState<Msg>(null);
+  // "checking" until we know whether someone is already signed in; "redirecting" while sending them on
+  const [stage, setStage] = useState<"checking" | "form" | "redirecting">("checking");
+  const going = useRef(false);
 
-  async function loadProfile() {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    setSignedInEmail(user?.email ?? null);
-    if (!user) {
-      setProfile(null);
+  // Sends a signed-in user to their own page. Safe to call more than once.
+  async function sendHome() {
+    if (going.current) return;
+    going.current = true;
+    setStage("redirecting");
+    setMessage(null);
+    let cancelled = false;
+    const stop = () => cancelled;
+    window.addEventListener("pagehide", () => (cancelled = true), { once: true });
+    const page = await findHomePage(stop);
+    if (page === null) {
+      going.current = false;
+      setStage("form");
       return;
     }
-    const { data } = await supabase
-      .from("app_user")
-      .select("full_name, role")
-      .eq("id", user.id)
-      .single();
-    setProfile(data);
+    if (page === "unknown") {
+      going.current = false;
+      setStage("form");
+      setMessage({
+        kind: "error",
+        text: "You are signed in, but your account role could not be read yet. Refresh this page in a moment.",
+      });
+      return;
+    }
+    // replace, so the Back button does not return to the sign-in form
+    router.replace(page);
   }
 
   useEffect(() => {
+    // Already signed in when opening /auth, or arriving from an email confirmation link
     (async () => {
-      await loadProfile();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session) return sendHome();
+      setStage("form");
+      // The email link may come back with an error, for example when it has expired
+      const params = new URLSearchParams(window.location.search + window.location.hash.replace(/^#/, "&"));
+      const linkError = params.get("error_description");
+      if (linkError) setMessage({ kind: "error", text: `${linkError} Try signing in again.` });
     })();
+
+    // A link from a confirmation email finishes signing in after the page has loaded
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") setTimeout(sendHome, 0);
+    });
+
+
+    return () => data.subscription.unsubscribe();
+    // sendHome only reads refs and setters, so it does not need to re-run this
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setMessage("");
+    setMessage(null);
     if (mode === "signup") {
-      const { error } = await supabase.auth.signUp({
+      // The confirmation link brings people back to /auth, which then sends them to their own page
+      const site = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/+$/, "");
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: fullName, role } },
+        options: { data: { full_name: fullName, role }, emailRedirectTo: `${site}/auth` },
       });
-      setMessage(error ? error.message : "Account created.");
+      if (error) return setMessage({ kind: "error", text: error.message });
+      if (data.session) return sendHome();
+      setMessage({
+        kind: "success",
+        text: "Account created. Check your email and open the confirmation link to finish signing in.",
+      });
     } else {
       const { error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
-      setMessage(error ? error.message : "Signed in.");
+      if (error) return setMessage({ kind: "error", text: error.message });
+      await sendHome();
     }
-    await loadProfile();
   }
-
-  async function handleSignOut() {
-    await supabase.auth.signOut();
-    setMessage("Signed out.");
-    await loadProfile();
-  }
-
-  // Every message that is not one of our own success messages came from Supabase as an error.
-  const isError = message !== "" && !SUCCESS_MESSAGES.includes(message);
 
   return (
     <PageShell>
@@ -83,42 +128,13 @@ export default function AuthPage() {
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           Your basketball record. <span className="text-ball">Verified.</span>
         </h1>
-        <p className="text-steel">
-          One trusted profile for players, teams and scouts.
-        </p>
+        <p className="text-steel">One trusted profile for players, teams and scouts.</p>
       </div>
 
-      {signedInEmail ? (
-        <SectionCard title="You are signed in">
-          <dl className="grid gap-3">
-            <div>
-              <dt className="text-sm text-steel">Email</dt>
-              <dd className="break-all">{signedInEmail}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-steel">Name</dt>
-              <dd>{profile?.full_name || "(none)"}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-steel">Role</dt>
-              <dd>
-                {profile ? roleLabel(profile.role) : "(loading)"}
-              </dd>
-            </div>
-          </dl>
-          <div className="mt-6 flex flex-col gap-3">
-            {profile?.role === "player" && <Button href="/profile">Go to my profile</Button>}
-            {profile?.role === "team_manager" && <Button href="/team">Go to my team</Button>}
-            {profile?.role === "league_admin" && (
-              <Button href="/admin" variant="secondary">
-                Go to admin
-              </Button>
-            )}
-            <Button variant="secondary" onClick={handleSignOut}>
-              Sign out
-            </Button>
-          </div>
-        </SectionCard>
+      {stage !== "form" ? (
+        <p role="status" className="rounded-2xl border border-line bg-surface p-4 text-steel">
+          {stage === "redirecting" ? "Signing you in…" : "Loading…"}
+        </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           <div
@@ -208,19 +224,9 @@ export default function AuthPage() {
         </form>
       )}
 
-      {message && (
-        <div
-          role={isError ? "alert" : "status"}
-          className={`rounded-2xl border bg-surface p-4 text-sm ${
-            isError ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-[#6EE7A8] text-[#8EF0BE]"
-          }`}
-        >
-          <span className="font-semibold">{isError ? "Error: " : "Success: "}</span>
-          {message}
-        </div>
-      )}
+      {message && <StatusMessage msg={message} />}
 
-      {!signedInEmail && (
+      {stage === "form" && (
         <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-sm text-steel">
           <svg
             width={20}
@@ -247,8 +253,6 @@ export default function AuthPage() {
   );
 }
 
-const SUCCESS_MESSAGES = ["Account created.", "Signed in.", "Signed out."];
-
 const ROLES = [
   {
     value: "player",
@@ -261,4 +265,3 @@ const ROLES = [
     description: "Manage your roster and verify your players' details.",
   },
 ];
-
