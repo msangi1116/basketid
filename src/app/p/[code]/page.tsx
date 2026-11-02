@@ -5,18 +5,12 @@ import PageShell from "@/components/PageShell";
 import SectionCard from "@/components/SectionCard";
 import StatTile from "@/components/StatTile";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
+import GalleryLightbox from "@/components/GalleryLightbox";
+import FollowLinks from "@/components/FollowLinks";
+import { feetInches, getPublicAthlete, initials, positionText } from "@/lib/public-athlete";
+import { isPhotoPath, photoUrl } from "@/lib/photos";
+import { socialLinks } from "@/lib/social";
 
-// Only columns the anon role may read. Never add date_of_birth here.
-const PUBLIC_COLUMNS =
-  "id, full_name, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, bio, playing_style, former_clubs, leagues, international_ready, availability";
-
-const POSITION_NAMES: Record<string, string> = {
-  PG: "Point guard",
-  SG: "Shooting guard",
-  SF: "Small forward",
-  PF: "Power forward",
-  C: "Center",
-};
 const HAND_LABELS: Record<string, string> = { right: "Right", left: "Left", both: "Both" };
 const AVAILABILITY_LABELS: Record<string, string> = {
   available: "Available",
@@ -30,25 +24,6 @@ const LEGEND: [ProvenanceKind, string][] = [
   ["game_derived", "Worked out from official game records."],
 ];
 
-type PublicAthlete = {
-  id: string;
-  full_name: string;
-  playing_position: string | null;
-  secondary_position: string | null;
-  dominant_hand: string | null;
-  height_cm: number | null;
-  wingspan_cm: number | null;
-  weight_kg: number | null;
-  jersey_number: number | null;
-  region: string | null;
-  bio: string | null;
-  playing_style: string | null;
-  former_clubs: string | null;
-  leagues: string | null;
-  international_ready: boolean;
-  availability: string;
-};
-
 // Anything missing or unexpected is shown as Player-Provided, never as a stronger label
 function toKind(value: string | null | undefined): ProvenanceKind {
   return PROVENANCE_KINDS.includes(value as ProvenanceKind) ? (value as ProvenanceKind) : "player_provided";
@@ -61,20 +36,6 @@ function isHttpsUrl(value: string) {
     return false;
   }
 }
-
-function feetInches(cm: number) {
-  const totalInches = Math.round(cm / 2.54);
-  return `${Math.floor(totalInches / 12)}'${totalInches % 12}"`;
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  const letters = parts.length === 1 ? parts[0][0] : parts[0][0] + parts[parts.length - 1][0];
-  return letters.toUpperCase();
-}
-
-const positionText = (p: string) => `${POSITION_NAMES[p] ?? p} (${p})`;
 
 // Small status pill for age group and availability (not a trust label)
 function StatusChip({ children }: { children: React.ReactNode }) {
@@ -195,16 +156,10 @@ async function PublicProfile({
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
-  const { data } = await supabase
-    .from("athlete")
-    .select(PUBLIC_COLUMNS)
-    .eq("profile_code", code)
-    .maybeSingle();
+  const athlete = await getPublicAthlete(supabase, code);
+  if (!athlete) notFound();
 
-  if (!data) notFound();
-  const athlete = data as PublicAthlete;
-
-  const [ageGroupResult, achievementResult, highlightResult, provResult, statResult] = await Promise.all([
+  const [ageGroupResult, achievementResult, highlightResult, provResult, statResult, galleryResult] = await Promise.all([
     supabase.rpc("athlete_age_group", { p_athlete: athlete.id }),
     supabase
       .from("achievement")
@@ -226,7 +181,15 @@ async function PublicProfile({
       .select("submission_id, points, rebounds, assists")
       .eq("athlete_id", athlete.id)
       .eq("played", true),
+    // The database only returns gallery photos of public players
+    supabase.from("athlete_photo").select("id, path, caption").eq("athlete_id", athlete.id).order("created_at"),
   ]);
+
+  const heroPhoto = photoUrl(athlete.photo_path);
+  const follow = socialLinks(athlete);
+  const gallery = ((galleryResult.data as { id: string; path: string; caption: string | null }[] | null) ?? [])
+    .filter((g) => isPhotoPath(g.path))
+    .map((g) => ({ id: g.id, url: photoUrl(g.path)!, caption: g.caption }));
 
   const statLines = (statResult.data as StatLine[] | null) ?? [];
   const averages = seasonAverages(statLines);
@@ -290,13 +253,28 @@ async function PublicProfile({
         )}
         <div className="relative flex flex-col gap-4">
           <div className="flex items-center gap-4">
-            <span
-              aria-hidden
-              className="flex size-16 shrink-0 items-center justify-center rounded-full border-[3px] border-ball bg-raised font-display text-2xl font-extrabold"
-            >
-              {initials(athlete.full_name)}
-            </span>
-            <div className="min-w-0">
+            {heroPhoto ? (
+              <span className="block size-20 shrink-0 overflow-hidden rounded-full border-[3px] border-ball bg-raised">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={heroPhoto}
+                  alt={`Photo of ${athlete.full_name}`}
+                  width={80}
+                  height={80}
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
+              </span>
+            ) : (
+              <span
+                aria-hidden
+                className="flex size-20 shrink-0 items-center justify-center rounded-full border-[3px] border-ball bg-raised font-display text-2xl font-extrabold"
+              >
+                {initials(athlete.full_name)}
+              </span>
+            )}
+            {/* Right padding keeps the name clear of the outlined jersey number */}
+            <div className={`min-w-0 ${athlete.jersey_number !== null ? "pr-14" : ""}`}>
               <h1 className="font-display text-[32px] font-extrabold uppercase leading-tight break-words">
                 {athlete.full_name}
               </h1>
@@ -325,6 +303,12 @@ async function PublicProfile({
             {ageGroup && <StatusChip>Age group: {ageGroup}</StatusChip>}
             {availability && <StatusChip>{availability}</StatusChip>}
           </div>
+          {follow.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <p className="text-sm font-semibold text-steel">Follow</p>
+              <FollowLinks links={follow} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -434,6 +418,13 @@ async function PublicProfile({
         <SectionCard title="About">
           <p className="mb-3 whitespace-pre-line break-words">{athlete.bio}</p>
           <ProvenanceChip kind={kind("bio")} />
+        </SectionCard>
+      )}
+
+      {/* Gallery */}
+      {gallery.length > 0 && (
+        <SectionCard title="Gallery">
+          <GalleryLightbox photos={gallery} name={athlete.full_name} />
         </SectionCard>
       )}
 

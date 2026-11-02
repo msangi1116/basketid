@@ -9,6 +9,7 @@ import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
 import Button from "@/components/Button";
+import PhotoUploader from "@/components/PhotoUploader";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import BoxScores from "./BoxScores";
@@ -49,7 +50,7 @@ type RosterRow = {
   athlete: { full_name: string; playing_position: string | null } | null;
 };
 type FoundAthlete = { id: string; full_name: string; playing_position: string | null };
-type VerifyAthlete = Record<VerifyField, string | number | null> & { id: string };
+type VerifyAthlete = Record<VerifyField, string | number | null> & { id: string; photo_path: string | null };
 
 // ---------- validation ----------
 
@@ -221,7 +222,7 @@ export default function TeamPage() {
     const [a, p] = await Promise.all([
       supabase
         .from("athlete")
-        .select(`id, ${VERIFY_FIELDS.map(([f]) => f).join(", ")}`)
+        .select(`id, photo_path, ${VERIFY_FIELDS.map(([f]) => f).join(", ")}`)
         .eq("id", athleteId)
         .maybeSingle(),
       supabase
@@ -692,6 +693,17 @@ export default function TeamPage() {
                     <Button type="submit" disabled={busy === "verify" || checked.length === 0} className="w-full">
                       {busy === "verify" ? "Saving…" : "Verify selected fields"}
                     </Button>
+
+                    {/* The same photo uploader players use on /profile; saved straight away */}
+                    <div className="flex flex-col gap-2 border-t border-line pt-4">
+                      <h3 className="text-sm font-semibold">Profile photo</h3>
+                      <PhotoUploader
+                        athleteId={verifyAthlete.id}
+                        photoPath={verifyAthlete.photo_path}
+                        name={String(verifyAthlete.full_name ?? "")}
+                        onChange={(path) => setVerifyAthlete((a) => (a ? { ...a, photo_path: path } : a))}
+                      />
+                    </div>
                   </>
                 )}
                 {verifyMsg && <StatusMessage msg={verifyMsg} />}

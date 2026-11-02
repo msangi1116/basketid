@@ -11,6 +11,10 @@ import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
 import ProvenanceChip from "@/components/ProvenanceChip";
 import { roleLabel } from "@/lib/roles";
+import PhotoUploader from "@/components/PhotoUploader";
+import GalleryEditor from "@/components/GalleryEditor";
+import { isPhotoPath, photoUrl } from "@/lib/photos";
+import { SOCIAL, type SocialKey, cleanHandle, isValidHandle } from "@/lib/social";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 const POSITION_NAMES: Record<string, string> = {
@@ -43,6 +47,11 @@ type Athlete = {
   bio: string | null;
   public_profile: boolean;
   profile_code: string;
+  photo_path: string | null;
+  instagram: string | null;
+  tiktok: string | null;
+  youtube: string | null;
+  x_handle: string | null;
 };
 
 type Achievement = { id: string; title: string; description: string | null; achieved_on: string | null };
@@ -53,7 +62,7 @@ type AchievementRow = { key: string; id?: string; title: string; when: string; d
 type HighlightRow = { key: string; id?: string; title: string; url: string };
 
 const COLUMNS =
-  "id, full_name, date_of_birth, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code";
+  "id, full_name, date_of_birth, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code, photo_path, instagram, tiktok, youtube, x_handle";
 const ACHIEVEMENT_COLUMNS = "id, title, description, achieved_on";
 const HIGHLIGHT_COLUMNS = "id, title, url";
 
@@ -75,8 +84,19 @@ const emptyForm = {
   availability: "not_set",
   bio: "",
   isPublic: false,
+  instagram: "",
+  tiktok: "",
+  youtube: "",
+  xHandle: "",
 };
 type Form = typeof emptyForm;
+
+const SOCIAL_FIELDS: [SocialKey, "instagram" | "tiktok" | "youtube" | "xHandle"][] = [
+  ["instagram", "instagram"],
+  ["tiktok", "tiktok"],
+  ["youtube", "youtube"],
+  ["x_handle", "xHandle"],
+];
 
 const numText = (n: number | null) => (n === null ? "" : String(n));
 
@@ -99,6 +119,10 @@ function toForm(a: Athlete): Form {
     availability: a.availability ?? "not_set",
     bio: a.bio ?? "",
     isPublic: a.public_profile,
+    instagram: a.instagram ?? "",
+    tiktok: a.tiktok ?? "",
+    youtube: a.youtube ?? "",
+    xHandle: a.x_handle ?? "",
   };
 }
 
@@ -124,6 +148,11 @@ function toValues(f: Form) {
     availability: f.availability,
     bio: text(f.bio),
     public_profile: f.isPublic,
+    // Handles only: a pasted link or a leading @ is stripped
+    instagram: text(cleanHandle(f.instagram)),
+    tiktok: text(cleanHandle(f.tiktok)),
+    youtube: text(cleanHandle(f.youtube)),
+    x_handle: text(cleanHandle(f.xHandle)),
   };
 }
 
@@ -139,6 +168,13 @@ const whole = (label: string, min: number, max: number, unit = "") =>
 
 const maxText = (label: string, max: number) =>
   z.string().max(max, `${label} can be at most ${max} characters`).nullable();
+
+// Same patterns as the database
+const handle = (key: SocialKey) =>
+  z
+    .string()
+    .regex(SOCIAL[key].pattern, `${SOCIAL[key].label} handle can only use ${SOCIAL[key].rule}`)
+    .nullable();
 
 const athleteSchema = z
   .object({
@@ -165,6 +201,10 @@ const athleteSchema = z
     availability: z.enum(AVAILABILITY),
     bio: maxText("About me", 1000),
     public_profile: z.boolean(),
+    instagram: handle("instagram"),
+    tiktok: handle("tiktok"),
+    youtube: handle("youtube"),
+    x_handle: handle("x_handle"),
   })
   .refine((v) => !v.secondary_position || v.secondary_position !== v.playing_position, {
     message: "Secondary position must be different from your main position",
@@ -240,8 +280,9 @@ function initials(name: string) {
 }
 
 // Fields counted by the progress bar
-function filledCount(f: Form) {
+function filledCount(f: Form, hasPhoto: boolean) {
   const checks = [
+    hasPhoto ? "yes" : "",
     f.fullName,
     f.dob,
     f.region,
@@ -271,6 +312,7 @@ export default function ProfilePage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
+  const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
   const [achievements, setAchievements] = useState<AchievementRow[]>([]);
   const [highlights, setHighlights] = useState<HighlightRow[]>([]);
@@ -348,6 +390,7 @@ export default function ProfilePage() {
       } else if (data) {
         const a = data as Athlete;
         setAthlete(a);
+        setPhotoPath(a.photo_path);
         setForm(toForm(a));
         await makeQr(a);
         try {
@@ -484,6 +527,11 @@ export default function ProfilePage() {
         public_profile: null,
         availability: values.availability === "not_set" ? null : values.availability,
         international_ready: values.international_ready || null,
+        // Social handles are links, not facts to verify, so they get no label
+        instagram: null,
+        tiktok: null,
+        youtube: null,
+        x_handle: null,
       });
 
       setMessage({ kind: "success", text: "Saved." });
@@ -544,7 +592,8 @@ export default function ProfilePage() {
     );
   }
 
-  const { filled, total } = filledCount(form);
+  const { filled, total } = filledCount(form, isPhotoPath(photoPath));
+  const previewPhoto = photoUrl(photoPath);
   const percent = Math.round((filled / total) * 100);
 
   return (
@@ -563,8 +612,13 @@ export default function ProfilePage() {
           </span>
         )}
         <div className="relative flex items-center gap-4">
-          <span className="flex size-16 shrink-0 items-center justify-center rounded-full border-[3px] border-ball bg-raised font-display text-2xl font-extrabold">
-            {initials(form.fullName)}
+          <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-[3px] border-ball bg-raised font-display text-2xl font-extrabold">
+            {previewPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewPhoto} alt="" width={64} height={64} className="size-full object-cover" />
+            ) : (
+              initials(form.fullName)
+            )}
           </span>
           <div className="min-w-0">
             <p className="font-display text-[28px] font-extrabold uppercase leading-tight break-words">
@@ -596,6 +650,29 @@ export default function ProfilePage() {
         >
           <div className="h-full rounded-full bg-ball transition-[width]" style={{ width: `${percent}%` }} />
         </div>
+      </SectionCard>
+
+      {/* Photos: saved straight away, separate from the Save button */}
+      <SectionCard title="Photos">
+        {athlete ? (
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">Profile photo</h3>
+              <PhotoUploader
+                athleteId={athlete.id}
+                photoPath={photoPath}
+                name={form.fullName}
+                onChange={setPhotoPath}
+              />
+            </div>
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <h3 className="text-sm font-semibold">Gallery</h3>
+              <GalleryEditor athleteId={athlete.id} name={form.fullName} />
+            </div>
+          </div>
+        ) : (
+          <p className="text-steel">Create your profile first (press Create profile below), then you can add photos.</p>
+        )}
       </SectionCard>
 
       <form onSubmit={handleSave} className="flex flex-col gap-4">
@@ -765,6 +842,36 @@ export default function ProfilePage() {
             value={form.bio}
             onChange={(v) => set("bio", v)}
           />
+        </SectionCard>
+
+        {/* Social media */}
+        <SectionCard title="Social media">
+          <p className="mb-4 text-sm text-steel">
+            Your handle only, without the @. You can also paste a link to your profile and we&apos;ll keep just the
+            handle.
+          </p>
+          <div className="flex flex-col gap-4">
+            {SOCIAL_FIELDS.map(([key, formKey]) => {
+              const cleaned = cleanHandle(form[formKey]);
+              const invalid = cleaned !== "" && !isValidHandle(key, cleaned);
+              return (
+                <FormField
+                  key={key}
+                  label={SOCIAL[key].label}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={200}
+                  aria-invalid={invalid}
+                  className={invalid ? "border-[#FF8F8F]" : ""}
+                  hint={invalid ? `Error: only ${SOCIAL[key].rule}.` : `Only ${SOCIAL[key].rule}.`}
+                  value={form[formKey]}
+                  onChange={(e) => set(formKey, e.target.value)}
+                  onBlur={() => set(formKey, cleaned)}
+                />
+              );
+            })}
+          </div>
         </SectionCard>
 
         {/* 9. Achievements */}
