@@ -1,18 +1,23 @@
-export type Msg = { kind: "success" | "error"; text: string } | null;
+export type Msg = { kind: "success" | "warning" | "error"; text: string } | null;
 
-// "Saved." in green, or "Error: ..." in red. The word "Error" means colour never carries the meaning alone.
+const STYLES = {
+  success: { className: "border-[#6EE7A8] text-[#8EF0BE]", prefix: "" },
+  warning: { className: "border-ball text-ball-soft", prefix: "Check: " },
+  error: { className: "border-[#FF8F8F] text-[#FFA3A3]", prefix: "Error: " },
+};
+
+// "Saved." in green, "Check: ..." in orange or "Error: ..." in red.
+// The words "Check" and "Error" mean colour never carries the meaning alone.
 export default function StatusMessage({ msg }: { msg: NonNullable<Msg> }) {
-  const isError = msg.kind === "error";
+  const { className, prefix } = STYLES[msg.kind];
   return (
     <div
-      role={isError ? "alert" : "status"}
-      className={`rounded-xl border bg-surface px-4 py-3 text-sm ${
-        isError ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-[#6EE7A8] text-[#8EF0BE]"
-      }`}
+      role={msg.kind === "error" ? "alert" : "status"}
+      className={`rounded-xl border bg-surface px-4 py-3 text-sm ${className}`}
     >
-      {isError ? (
+      {prefix ? (
         <>
-          <span className="font-semibold">Error: </span>
+          <span className="font-semibold">{prefix}</span>
           {msg.text}
         </>
       ) : (

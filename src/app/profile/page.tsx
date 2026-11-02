@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
+import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
@@ -511,7 +512,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <p className="text-steel">Loading…</p>
       </PageShell>
     );
@@ -519,7 +520,7 @@ export default function ProfilePage() {
 
   if (!userId) {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need an account to build your player profile.</p>
           <Button href="/auth">Sign in</Button>
@@ -530,7 +531,7 @@ export default function ProfilePage() {
 
   if (role !== "player") {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <SectionCard title="Not a player account">
           <p className="mb-4">
             Player profiles are for players. Your role is {role ? roleLabel(role) : "not set"}.
@@ -547,7 +548,7 @@ export default function ProfilePage() {
   const percent = Math.round((filled / total) * 100);
 
   return (
-    <PageShell>
+    <PageShell actions={<HomeLink />}>
       {/* 1. Live preview */}
       <section
         aria-label="Preview of your profile card"

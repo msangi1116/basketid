@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
+import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
+import GameResults from "./GameResults";
 import Button from "@/components/Button";
 
 // This page only hides admin tools from the screen.
@@ -254,7 +256,7 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <p className="text-steel">Loading…</p>
       </PageShell>
     );
@@ -262,7 +264,7 @@ export default function AdminPage() {
 
   if (!signedIn) {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need to sign in as a League Administrator to use this page.</p>
           <Button href="/auth">Sign in</Button>
@@ -273,7 +275,7 @@ export default function AdminPage() {
 
   if (role !== "league_admin") {
     return (
-      <PageShell>
+      <PageShell actions={<HomeLink />}>
         <SectionCard title="Admin">
           <p className="mb-4">This page is for League Administrators.</p>
           <Button href="/auth" variant="secondary">
@@ -287,7 +289,7 @@ export default function AdminPage() {
   const teamOptions = teams.map((t) => ({ value: t.id, label: t.name }));
 
   return (
-    <PageShell>
+    <PageShell actions={<HomeLink />}>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           League <span className="text-ball">admin</span>
@@ -501,6 +503,9 @@ export default function AdminPage() {
           ))}
         </List>
       </SectionCard>
+
+      {/* 5. Game results */}
+      <GameResults games={games} teamName={teamName} onChanged={loadAll} />
     </PageShell>
   );
 }
