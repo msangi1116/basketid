@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import PageShell from "@/components/PageShell";
 import SectionCard from "@/components/SectionCard";
 import StatTile from "@/components/StatTile";
@@ -94,6 +94,95 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+type StatLine = { submission_id: string; points: number | null; rebounds: number | null; assists: number | null };
+type GameLogEntry = {
+  gameId: string;
+  date: string;
+  opponent: string;
+  points: number;
+  rebounds: number;
+  assists: number;
+  result: { letter: "W" | "L" | "T"; word: string; score: string } | null;
+};
+
+// Sum of each stat divided by the number of games, with one decimal.
+// Every line is one Official game, so games played = number of lines.
+function seasonAverages(lines: StatLine[]) {
+  const games = lines.length;
+  if (games === 0) return null;
+  const avg = (key: "points" | "rebounds" | "assists") =>
+    (lines.reduce((sum, l) => sum + (l[key] ?? 0), 0) / games).toFixed(1);
+  return { games, points: avg("points"), rebounds: avg("rebounds"), assists: avg("assists") };
+}
+
+// Builds the last 10 Official games from the player's stat lines, newest first
+async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise<GameLogEntry[]> {
+  const subs = await supabase
+    .from("box_score_submission")
+    .select("id, game_id, team_id")
+    .in("id", lines.map((l) => l.submission_id));
+  const subList = (subs.data as { id: string; game_id: string; team_id: string }[] | null) ?? [];
+  if (subList.length === 0) return [];
+
+  const games = await supabase
+    .from("game")
+    .select("id, game_date, home_team_id, away_team_id, home_score, away_score")
+    .in("id", subList.map((s) => s.game_id));
+  const gameList =
+    (games.data as
+      | {
+          id: string;
+          game_date: string;
+          home_team_id: string;
+          away_team_id: string;
+          home_score: number | null;
+          away_score: number | null;
+        }[]
+      | null) ?? [];
+
+  const teamIds = [...new Set(gameList.flatMap((g) => [g.home_team_id, g.away_team_id]))];
+  const teams = teamIds.length ? await supabase.from("team").select("id, name").in("id", teamIds) : { data: [] };
+  const teamName = new Map(((teams.data as { id: string; name: string }[] | null) ?? []).map((t) => [t.id, t.name]));
+
+  const entries: GameLogEntry[] = [];
+  for (const line of lines) {
+    const sub = subList.find((s) => s.id === line.submission_id);
+    const game = sub && gameList.find((g) => g.id === sub.game_id);
+    if (!sub || !game) continue;
+
+    // Scores from the point of view of this player's team
+    const isHome = sub.team_id === game.home_team_id;
+    const ours = isHome ? game.home_score : game.away_score;
+    const theirs = isHome ? game.away_score : game.home_score;
+    const result =
+      ours === null || theirs === null
+        ? null
+        : ours > theirs
+          ? { letter: "W" as const, word: "Win", score: `${ours}-${theirs}` }
+          : ours < theirs
+            ? { letter: "L" as const, word: "Loss", score: `${ours}-${theirs}` }
+            : { letter: "T" as const, word: "Tie", score: `${ours}-${theirs}` };
+
+    entries.push({
+      gameId: game.id,
+      date: game.game_date,
+      opponent: teamName.get(isHome ? game.away_team_id : game.home_team_id) ?? "Unknown team",
+      points: line.points ?? 0,
+      rebounds: line.rebounds ?? 0,
+      assists: line.assists ?? 0,
+      result,
+    });
+  }
+  return entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+}
+
+function formatDate(d: string) {
+  const date = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  return Number.isNaN(date.getTime())
+    ? d
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 async function PublicProfile({
   params,
 }: {
@@ -115,7 +204,7 @@ async function PublicProfile({
   if (!data) notFound();
   const athlete = data as PublicAthlete;
 
-  const [ageGroupResult, achievementResult, highlightResult, provResult] = await Promise.all([
+  const [ageGroupResult, achievementResult, highlightResult, provResult, statResult] = await Promise.all([
     supabase.rpc("athlete_age_group", { p_athlete: athlete.id }),
     supabase
       .from("achievement")
@@ -130,7 +219,13 @@ async function PublicProfile({
       .eq("record_id", athlete.id)
       // Newest first, so the first row found for a field is its current label
       .order("set_at", { ascending: false }),
+    // The database only returns lines from Official games of public players
+    supabase.from("player_game_stat").select("submission_id, points, rebounds, assists").eq("athlete_id", athlete.id),
   ]);
+
+  const statLines = (statResult.data as StatLine[] | null) ?? [];
+  const averages = seasonAverages(statLines);
+  const gameLog = averages ? await loadGameLog(supabase, statLines) : [];
 
   const ageGroup = (ageGroupResult.data as string | null) ?? null;
   const achievements =
@@ -236,6 +331,64 @@ async function PublicProfile({
               <StatTile key={t.field} label={t.label} value={t.value} unit={t.unit} chip={kind(t.field)} />
             ))}
           </div>
+        </SectionCard>
+      )}
+
+      {/* Season averages (Official games only) */}
+      {averages && (
+        <section aria-labelledby="averages-title" className="rounded-2xl border border-ball bg-ball/14 p-4">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="averages-title" className="font-display text-[22px] uppercase tracking-wider text-ball">
+              Season averages
+            </h2>
+            <ProvenanceChip kind="game_derived" />
+          </div>
+          <dl className="grid grid-cols-2 gap-2">
+            {[
+              ["Games played", String(averages.games)],
+              ["Points per game", averages.points],
+              ["Rebounds per game", averages.rebounds],
+              ["Assists per game", averages.assists],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1 rounded-xl bg-court/60 p-3">
+                <dt className="text-sm text-steel">{label}</dt>
+                <dd className="font-display text-[40px] font-extrabold leading-none">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-sm text-steel">Calculated from Official games only.</p>
+        </section>
+      )}
+
+      {/* Game log (Official games only) */}
+      {gameLog.length > 0 && (
+        <SectionCard title="Game log">
+          <div className="-mt-2 mb-3">
+            <ProvenanceChip kind="game_derived" />
+          </div>
+          <ul className="flex flex-col gap-2">
+            {gameLog.map((g) => (
+              <li key={g.gameId} className="flex items-center gap-3 rounded-xl bg-raised p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-steel">{formatDate(g.date)}</p>
+                  <p className="font-semibold break-words">vs {g.opponent}</p>
+                  <p className="text-sm">
+                    {g.points} pts · {g.rebounds} reb · {g.assists} ast
+                  </p>
+                </div>
+                {g.result && (
+                  <span
+                    className={`shrink-0 rounded-lg border px-2 py-1 font-display text-lg font-extrabold ${
+                      g.result.letter === "W" ? "border-[#6EE7A8] text-[#8EF0BE]" : g.result.letter === "L" ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-outline text-chalk"
+                    }`}
+                  >
+                    <span className="sr-only">{g.result.word}, </span>
+                    {g.result.letter} {g.result.score}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         </SectionCard>
       )}
 
