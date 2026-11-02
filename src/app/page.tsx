@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import PageShell from "@/components/PageShell";
 import Logo from "@/components/Logo";
@@ -6,6 +7,8 @@ import SectionCard from "@/components/SectionCard";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 // The only client code on this page: the buttons that depend on who is signed in
 import AccountNav, { HeroAccountButton } from "@/components/AccountNav";
+import { ResultCard, StandingsTable } from "@/components/League";
+import { getLatestSeason, getResults, getStandings, publicClient } from "@/lib/league";
 
 const navLink =
   "hidden min-h-12 items-center rounded-lg px-2 text-sm font-semibold text-circuit-soft hover:underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit md:inline-flex";
@@ -36,6 +39,9 @@ export default function Home() {
       width="wide"
       actions={
         <>
+          <a href="#league" className={navLink}>
+            League
+          </a>
           <a href="#how-it-works" className={navLink}>
             How it works
           </a>
@@ -66,6 +72,13 @@ export default function Home() {
 
           <SampleCard />
         </section>
+
+        {/* League: streams in after the rest of the page; empty (and hidden) when there is no season */}
+        <div id="league" className="scroll-mt-4 empty:hidden">
+          <Suspense fallback={<p className="text-steel">Loading the league…</p>}>
+            <LatestLeague />
+          </Suspense>
+        </div>
 
         {/* 2. How it works */}
         <section id="how-it-works" aria-labelledby="how-title" className="scroll-mt-4">
@@ -217,5 +230,46 @@ function SampleFact({ label, value, kind }: { label: string; value: string; kind
       </div>
       <ProvenanceChip kind={kind} />
     </div>
+  );
+}
+
+// The most recent season by start date: top 5 of the standings and the 3 latest Official results
+async function LatestLeague() {
+  const supabase = publicClient();
+  const season = await getLatestSeason(supabase);
+  if (!season) return null;
+  const [standings, results] = await Promise.all([
+    getStandings(supabase, season.id),
+    getResults(supabase, season.id, 3),
+  ]);
+
+  return (
+    <section aria-labelledby="league-title" className="flex flex-col gap-6">
+      <div>
+        <p className="text-sm font-semibold uppercase tracking-wider text-circuit-soft">League</p>
+        <h2 id="league-title" className={`${sectionTitle} break-words`}>
+          {season.name}
+        </h2>
+      </div>
+      {results.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-4 text-steel">No official results yet.</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          <SectionCard title="Standings">
+            <StandingsTable rows={standings.slice(0, 5)} />
+          </SectionCard>
+          <SectionCard title="Latest results">
+            <div className="flex flex-col gap-2">
+              {results.map((r) => (
+                <ResultCard key={r.game_id} result={r} />
+              ))}
+            </div>
+          </SectionCard>
+        </div>
+      )}
+      <Button href={`/leagues/${season.id}`} variant="secondary" className="self-start">
+        See the full league
+      </Button>
+    </section>
   );
 }

@@ -23,7 +23,8 @@ type Game = {
   status: string | null;
 };
 type RosterPlayer = { athlete_id: string; jersey_number: number | null; athlete: { full_name: string } | null };
-type StatLine = { points: string; rebounds: string; assists: string };
+// played = false means "Did not play": the numbers are kept at 0 and saved with played = false
+type StatLine = { points: string; rebounds: string; assists: string; played: boolean };
 
 const SUBMISSION_COLUMNS = "id, game_id, team_id, status, team_score, opponent_score";
 
@@ -43,12 +44,13 @@ const boxScoreSchema = z.object({
       points: count("Points", 200),
       rebounds: count("Rebounds", 100),
       assists: count("Assists", 100),
+      played: z.boolean(),
     })
   ),
 });
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
-const ZERO: StatLine = { points: "0", rebounds: "0", assists: "0" };
+const ZERO: StatLine = { points: "0", rebounds: "0", assists: "0", played: true };
 
 export default function BoxScores({
   teamId,
@@ -119,14 +121,15 @@ export default function BoxScores({
     if (submission) {
       const { data, error } = await supabase
         .from("player_game_stat")
-        .select("athlete_id, points, rebounds, assists")
+        .select("athlete_id, points, rebounds, assists, played")
         .eq("submission_id", submission.id);
       if (error) setMsg({ kind: "error", text: `Could not load the saved player numbers: ${error.message}` });
-      for (const row of (data as { athlete_id: string; points: number; rebounds: number; assists: number }[] | null) ?? []) {
+      for (const row of (data as { athlete_id: string; points: number; rebounds: number; assists: number; played: boolean | null }[] | null) ?? []) {
         lines[row.athlete_id] = {
           points: String(row.points ?? 0),
           rebounds: String(row.rebounds ?? 0),
           assists: String(row.assists ?? 0),
+          played: row.played !== false,
         };
       }
     }
@@ -143,8 +146,15 @@ export default function BoxScores({
   const ourNumber = Number(ourScore);
   const totalDiffers = ourScore.trim() !== "" && Number.isFinite(ourNumber) && ourNumber !== pointsTotal;
 
-  const setStat = (athleteId: string, key: keyof StatLine, value: string) =>
+  const setStat = (athleteId: string, key: "points" | "rebounds" | "assists", value: string) =>
     setStats((s) => ({ ...s, [athleteId]: { ...(s[athleteId] ?? ZERO), [key]: value } }));
+
+  // Ticking "Did not play" resets the numbers to 0; unticking keeps the 0s ready to edit
+  const setPlayed = (athleteId: string, played: boolean) =>
+    setStats((s) => ({
+      ...s,
+      [athleteId]: played ? { ...(s[athleteId] ?? ZERO), played } : { ...ZERO, played },
+    }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -160,6 +170,7 @@ export default function BoxScores({
           points: num(line.points),
           rebounds: num(line.rebounds),
           assists: num(line.assists),
+          played: line.played,
         };
       }),
     });
@@ -312,6 +323,15 @@ export default function BoxScores({
                       <span className="mr-2 font-display text-xl font-extrabold text-ball">{r.jersey_number ?? "–"}</span>
                       {r.athlete?.full_name ?? "Hidden player"}
                     </p>
+                    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-1 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-circuit">
+                      <input
+                        type="checkbox"
+                        checked={!line.played}
+                        onChange={(e) => setPlayed(r.athlete_id, !e.target.checked)}
+                        className="size-6 shrink-0 accent-ball"
+                      />
+                      <span className="text-sm font-semibold">Did not play</span>
+                    </label>
                     <div className="grid grid-cols-3 gap-2">
                       {(["points", "rebounds", "assists"] as const).map((key) => (
                         <FormField
@@ -320,6 +340,8 @@ export default function BoxScores({
                           type="number"
                           inputMode="numeric"
                           min={0}
+                          disabled={!line.played}
+                          className="disabled:opacity-50"
                           value={line[key]}
                           onChange={(e) => setStat(r.athlete_id, key, e.target.value)}
                           required

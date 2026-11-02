@@ -106,7 +106,7 @@ type GameLogEntry = {
 };
 
 // Sum of each stat divided by the number of games, with one decimal.
-// Every line is one Official game, so games played = number of lines.
+// Every line is one Official game the player played in, so games played = number of lines.
 function seasonAverages(lines: StatLine[]) {
   const games = lines.length;
   if (games === 0) return null;
@@ -219,8 +219,13 @@ async function PublicProfile({
       .eq("record_id", athlete.id)
       // Newest first, so the first row found for a field is its current label
       .order("set_at", { ascending: false }),
-    // The database only returns lines from Official games of public players
-    supabase.from("player_game_stat").select("submission_id, points, rebounds, assists").eq("athlete_id", athlete.id),
+    // The database only returns lines from Official games of public players.
+    // Lines marked "Did not play" are left out of games played, the averages and the game log.
+    supabase
+      .from("player_game_stat")
+      .select("submission_id, points, rebounds, assists")
+      .eq("athlete_id", athlete.id)
+      .eq("played", true),
   ]);
 
   const statLines = (statResult.data as StatLine[] | null) ?? [];
