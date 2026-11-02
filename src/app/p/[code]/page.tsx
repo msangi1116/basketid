@@ -3,11 +3,20 @@ import { notFound } from "next/navigation";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import PageShell from "@/components/PageShell";
 import SectionCard from "@/components/SectionCard";
+import Button from "@/components/Button";
 import StatTile from "@/components/StatTile";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 import GalleryLightbox from "@/components/GalleryLightbox";
 import FollowLinks from "@/components/FollowLinks";
-import { feetInches, getPublicAthlete, initials, positionText } from "@/lib/public-athlete";
+import {
+  type StatLine,
+  feetInches,
+  getPublicAthlete,
+  initials,
+  positionText,
+  seasonAverages,
+  toKind,
+} from "@/lib/public-athlete";
 import { isPhotoPath, photoUrl } from "@/lib/photos";
 import { socialLinks } from "@/lib/social";
 
@@ -17,17 +26,11 @@ const AVAILABILITY_LABELS: Record<string, string> = {
   open_to_offers: "Open to offers",
   not_available: "Not available",
 };
-const PROVENANCE_KINDS: ProvenanceKind[] = ["player_provided", "team_verified", "game_derived"];
 const LEGEND: [ProvenanceKind, string][] = [
   ["player_provided", "The player entered this themselves."],
   ["team_verified", "The player's team has checked and confirmed it."],
   ["game_derived", "Worked out from official game records."],
 ];
-
-// Anything missing or unexpected is shown as Player-Provided, never as a stronger label
-function toKind(value: string | null | undefined): ProvenanceKind {
-  return PROVENANCE_KINDS.includes(value as ProvenanceKind) ? (value as ProvenanceKind) : "player_provided";
-}
 
 function isHttpsUrl(value: string) {
   try {
@@ -55,7 +58,6 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-type StatLine = { submission_id: string; points: number | null; rebounds: number | null; assists: number | null };
 type GameLogEntry = {
   gameId: string;
   date: string;
@@ -65,16 +67,6 @@ type GameLogEntry = {
   assists: number;
   result: { letter: "W" | "L" | "T"; word: string; score: string } | null;
 };
-
-// Sum of each stat divided by the number of games, with one decimal.
-// Every line is one Official game the player played in, so games played = number of lines.
-function seasonAverages(lines: StatLine[]) {
-  const games = lines.length;
-  if (games === 0) return null;
-  const avg = (key: "points" | "rebounds" | "assists") =>
-    (lines.reduce((sum, l) => sum + (l[key] ?? 0), 0) / games).toFixed(1);
-  return { games, points: avg("points"), rebounds: avg("rebounds"), assists: avg("assists") };
-}
 
 // Builds the last 10 Official games from the player's stat lines, newest first
 async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise<GameLogEntry[]> {
@@ -473,6 +465,11 @@ async function PublicProfile({
           </ul>
         </SectionCard>
       )}
+
+      {/* Player Card: a one-page summary to print or save as PDF */}
+      <Button href={`/p/${encodeURIComponent(code)}/card`} variant="secondary" className="w-full sm:w-auto sm:self-start">
+        Download Player Card
+      </Button>
 
       {/* 7. Request contact */}
       <SectionCard title="Request contact">

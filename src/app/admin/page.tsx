@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
-import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
@@ -256,7 +255,7 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <p className="text-steel">Loading…</p>
       </PageShell>
     );
@@ -264,7 +263,7 @@ export default function AdminPage() {
 
   if (!signedIn) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need to sign in as a League Administrator to use this page.</p>
           <Button href="/auth">Sign in</Button>
@@ -275,7 +274,7 @@ export default function AdminPage() {
 
   if (role !== "league_admin") {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <SectionCard title="Admin">
           <p className="mb-4">This page is for League Administrators.</p>
           <Button href="/auth" variant="secondary">
@@ -289,13 +288,29 @@ export default function AdminPage() {
   const teamOptions = teams.map((t) => ({ value: t.id, label: t.name }));
 
   return (
-    <PageShell actions={<HomeLink />}>
+    <PageShell>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           League <span className="text-ball">admin</span>
         </h1>
         <p className="text-steel">Set up seasons, teams, managers and games.</p>
       </div>
+
+      {/* Audit log: the tamper-evident history of every change */}
+      <section
+        aria-labelledby="audit-card-title"
+        className="flex flex-col gap-3 rounded-2xl border-2 border-circuit bg-surface p-4"
+      >
+        <h2 id="audit-card-title" className="font-display text-[22px] uppercase tracking-wider text-circuit-soft">
+          Audit log
+        </h2>
+        <p className="text-steel">
+          See every recorded change and check that nobody has tampered with the history.
+        </p>
+        <Button href="/admin/audit" className="w-full sm:w-auto sm:self-start">
+          Open the audit log
+        </Button>
+      </section>
 
       {loadError && <StatusMessage msg={{ kind: "error", text: loadError }} />}
 

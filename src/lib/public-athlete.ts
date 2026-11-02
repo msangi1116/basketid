@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ProvenanceKind } from "@/components/ProvenanceChip";
 
 // What anonymous visitors may see of an athlete. Never add date_of_birth, phone or address here.
 export const PUBLIC_COLUMNS =
@@ -55,3 +56,46 @@ export function feetInches(cm: number) {
   const totalInches = Math.round(cm / 2.54);
   return `${Math.floor(totalInches / 12)}'${totalInches % 12}"`;
 }
+
+const PROVENANCE_KINDS: ProvenanceKind[] = ["player_provided", "team_verified", "game_derived"];
+
+// Anything missing or unexpected is shown as Player-Provided, never as a stronger label
+export function toKind(value: string | null | undefined): ProvenanceKind {
+  return PROVENANCE_KINDS.includes(value as ProvenanceKind) ? (value as ProvenanceKind) : "player_provided";
+}
+
+// Current label per athlete field: the newest field_provenance row wins (rows must come newest first)
+export async function getFieldLabels(supabase: SupabaseClient, athleteId: string) {
+  const { data } = await supabase
+    .from("field_provenance")
+    .select("field_name, provenance")
+    .eq("table_name", "athlete")
+    .eq("record_id", athleteId)
+    .order("set_at", { ascending: false });
+  const rows = (data as { field_name: string; provenance: string }[] | null) ?? [];
+  return (field: string) => toKind(rows.find((x) => x.field_name === field)?.provenance);
+}
+
+export type StatLine = { submission_id: string; points: number | null; rebounds: number | null; assists: number | null };
+
+// The database only returns lines from Official games of public players; "Did not play" lines are left out
+export async function getStatLines(supabase: SupabaseClient, athleteId: string) {
+  const { data } = await supabase
+    .from("player_game_stat")
+    .select("submission_id, points, rebounds, assists")
+    .eq("athlete_id", athleteId)
+    .eq("played", true);
+  return (data as StatLine[] | null) ?? [];
+}
+
+// Sum of each stat divided by the number of games, with one decimal.
+// Every line is one Official game the player played in, so games played = number of lines.
+export function seasonAverages(lines: StatLine[]) {
+  const games = lines.length;
+  if (games === 0) return null;
+  const avg = (key: "points" | "rebounds" | "assists") =>
+    (lines.reduce((sum, l) => sum + (l[key] ?? 0), 0) / games).toFixed(1);
+  return { games, points: avg("points"), rebounds: avg("rebounds"), assists: avg("assists") };
+}
+
+export const HAND_LABELS: Record<string, string> = { right: "Right", left: "Left", both: "Both" };

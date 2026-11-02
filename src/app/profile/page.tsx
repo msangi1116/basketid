@@ -5,7 +5,6 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
-import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
@@ -560,7 +559,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <p className="text-steel">Loading…</p>
       </PageShell>
     );
@@ -568,7 +567,7 @@ export default function ProfilePage() {
 
   if (!userId) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need an account to build your player profile.</p>
           <Button href="/auth">Sign in</Button>
@@ -579,7 +578,7 @@ export default function ProfilePage() {
 
   if (role !== "player") {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <SectionCard title="Not a player account">
           <p className="mb-4">
             Player profiles are for players. Your role is {role ? roleLabel(role) : "not set"}.
@@ -597,7 +596,7 @@ export default function ProfilePage() {
   const percent = Math.round((filled / total) * 100);
 
   return (
-    <PageShell actions={<HomeLink />}>
+    <PageShell>
       {/* 1. Live preview */}
       <section
         aria-label="Preview of your profile card"
@@ -1033,6 +1032,9 @@ export default function ProfilePage() {
               </Button>
               <Button variant="secondary" onClick={downloadQr}>
                 Download QR code (PNG)
+              </Button>
+              <Button variant="secondary" href={`/p/${athlete.profile_code}/card`}>
+                Download Player Card
               </Button>
             </div>
             {copied && (

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import PageShell from "@/components/PageShell";
-import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import { OfficialNote, ResultCard, StandingsTable, TopPlayerList } from "@/components/League";
 import { formatDate, getResults, getSeason, getStandings, getTopPlayers, publicClient } from "@/lib/league";
@@ -72,7 +71,7 @@ async function League({ params }: { params: Promise<{ id: string }> }) {
 
 export default function LeaguePage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <PageShell width="wide" actions={<HomeLink />}>
+    <PageShell width="wide">
       <Suspense fallback={<p className="text-steel">Loading league…</p>}>
         <League params={params} />
       </Suspense>

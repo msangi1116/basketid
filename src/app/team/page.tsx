@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import PageShell from "@/components/PageShell";
-import HomeLink from "@/components/HomeLink";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
@@ -417,7 +416,7 @@ export default function TeamPage() {
 
   if (loading) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <p className="text-steel">Loading…</p>
       </PageShell>
     );
@@ -425,7 +424,7 @@ export default function TeamPage() {
 
   if (!userId || (role !== "team_manager" && role !== "league_admin")) {
     return (
-      <PageShell actions={<HomeLink />}>
+      <PageShell>
         <SectionCard title="My team">
           <p className="mb-4">This page is for Team Managers.</p>
           <Button href="/auth" variant="secondary">
@@ -439,7 +438,7 @@ export default function TeamPage() {
   const team = teams.find((t) => t.id === teamId);
 
   return (
-    <PageShell actions={<HomeLink />}>
+    <PageShell>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none break-words">
           {team ? team.name : <>My <span className="text-ball">team</span></>}

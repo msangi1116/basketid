@@ -5,6 +5,9 @@ import { type PlayerStat, type Result, type Standing, type StatKey, formatDate, 
 // Server-rendered league blocks shared by the home page and /leagues/[id]
 
 const num = "px-2 py-3 text-right tabular-nums";
+// Team names link to their team page; underlined on hover so they read as text until then
+const teamLink =
+  "rounded underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit";
 const headBase = "px-2 py-2 text-xs font-semibold uppercase tracking-wider text-steel";
 const head = `${headBase} text-right`;
 const headLeft = `${headBase} text-left`;
@@ -47,7 +50,9 @@ export function StandingsTable({ rows }: { rows: Standing[] }) {
           <tr key={r.team_id} className="border-b border-line last:border-0">
             <td className="px-2 py-3 font-display text-lg font-extrabold text-ball">{i + 1}</td>
             <th scope="row" className="px-2 py-3 text-left font-semibold">
-              <span className="block break-words">{r.team_name}</span>
+              <Link href={`/teams/${r.team_id}`} className={`${teamLink} block break-words`}>
+                {r.team_name}
+              </Link>
               <span className="block text-xs font-normal text-steel sm:hidden">
                 P {r.played} · PF {r.points_for} · PA {r.points_against}
               </span>
@@ -65,13 +70,16 @@ export function StandingsTable({ rows }: { rows: Standing[] }) {
   );
 }
 
-function ResultLine({ name, score, won }: { name: string; score: number; won: boolean }) {
+function ResultLine({ name, teamId, score, won }: { name: string; teamId: string; score: number; won: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className={`min-w-0 break-words ${won ? "font-semibold" : "text-steel"}`}>
+      <Link
+        href={`/teams/${teamId}`}
+        className={`${teamLink} min-w-0 break-words ${won ? "font-semibold text-chalk" : "text-steel"}`}
+      >
         {name}
         {won && <span className="sr-only"> (winner)</span>}
-      </span>
+      </Link>
       <span
         className={`shrink-0 font-display text-[28px] font-extrabold leading-none tabular-nums ${
           won ? "text-ball" : "text-chalk"
@@ -93,8 +101,8 @@ export function ResultCard({ result }: { result: Result }) {
         {formatDate(result.game_date)}
         {result.venue && ` · ${result.venue}`}
       </p>
-      <ResultLine name={result.home_name} score={result.home_score} won={homeWon} />
-      <ResultLine name={result.away_name} score={result.away_score} won={awayWon} />
+      <ResultLine name={result.home_name} teamId={result.home_team_id} score={result.home_score} won={homeWon} />
+      <ResultLine name={result.away_name} teamId={result.away_team_id} score={result.away_score} won={awayWon} />
     </article>
   );
 }

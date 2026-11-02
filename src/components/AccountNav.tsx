@@ -6,71 +6,39 @@ import Button from "./Button";
 
 // Only changes which buttons are shown. The database rules decide what each role may really do.
 
-type Account = { signedIn: boolean; role: string | null };
+type Account = { loading: boolean; signedIn: boolean; role: string | null };
 
-const SIGNED_OUT: Account = { signedIn: false, role: null };
-
-// Reads the signed-in user and their app_user role. Starts as signed out, so pages
-// show the signed-out buttons while loading and nothing jumps around.
+// Reads the signed-in user and their app_user role, and again whenever they sign in or out.
 export function useAccount() {
-  const [account, setAccount] = useState<Account>(SIGNED_OUT);
+  const [account, setAccount] = useState<Account>({ loading: true, signedIn: false, role: null });
 
   useEffect(() => {
-    (async () => {
+    async function read() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        setAccount({ loading: false, signedIn: false, role: null });
+        return;
+      }
       const { data } = await supabase.from("app_user").select("role").eq("id", user.id).maybeSingle();
-      setAccount({ signedIn: true, role: (data?.role as string | undefined) ?? null });
+      setAccount({ loading: false, signedIn: true, role: (data?.role as string | undefined) ?? null });
+    }
+
+    (async () => {
+      await read();
     })();
+    // Supabase advises not to call it again inside this callback directly, hence the timeout
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      setTimeout(read, 0);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
 
   return account;
 }
 
-// Buttons for the top bar (PageShell `actions`)
-export default function AccountNav() {
-  const { signedIn, role } = useAccount();
-
-  if (!signedIn) {
-    return (
-      <>
-        <Button href="/auth" variant="secondary" size="sm">
-          Sign in
-        </Button>
-        <Button href="/auth" size="sm">
-          Create profile
-        </Button>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <Button href="/auth" variant="secondary" size="sm">
-        Account
-      </Button>
-      {role === "player" && (
-        <Button href="/profile" size="sm">
-          My profile
-        </Button>
-      )}
-      {role === "team_manager" && (
-        <Button href="/team" size="sm">
-          My team
-        </Button>
-      )}
-      {role === "league_admin" && (
-        <Button href="/admin" size="sm">
-          Admin
-        </Button>
-      )}
-    </>
-  );
-}
-
-// The main button in the home page hero
+// The main button in the home page hero. Shows the signed-out button while loading so nothing jumps.
 export function HeroAccountButton() {
   const { signedIn, role } = useAccount();
 

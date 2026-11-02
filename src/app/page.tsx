@@ -6,12 +6,9 @@ import Button from "@/components/Button";
 import SectionCard from "@/components/SectionCard";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 // The only client code on this page: the buttons that depend on who is signed in
-import AccountNav, { HeroAccountButton } from "@/components/AccountNav";
+import { HeroAccountButton } from "@/components/AccountNav";
 import { ResultCard, StandingsTable } from "@/components/League";
 import { getLatestSeason, getResults, getStandings, publicClient } from "@/lib/league";
-
-const navLink =
-  "hidden min-h-12 items-center rounded-lg px-2 text-sm font-semibold text-circuit-soft hover:underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit md:inline-flex";
 
 const sectionTitle = "font-display text-[32px] font-extrabold uppercase leading-tight tracking-wide";
 
@@ -35,23 +32,7 @@ const AUDIENCES = [
 
 export default function Home() {
   return (
-    <PageShell
-      width="wide"
-      actions={
-        <>
-          <a href="#league" className={navLink}>
-            League
-          </a>
-          <a href="#how-it-works" className={navLink}>
-            How it works
-          </a>
-          <a href="#for-scouts" className={navLink}>
-            For scouts
-          </a>
-          <AccountNav />
-        </>
-      }
-    >
+    <PageShell width="wide">
       <div className="flex flex-col gap-16 pb-4">
         {/* 1. Hero */}
         <section className="grid items-center gap-8 pt-4 md:grid-cols-2 md:pt-12">

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 import PageShell from "@/components/PageShell";
-import HomeLink from "@/components/HomeLink";
 import FormField from "@/components/FormField";
 import Button from "@/components/Button";
 import SectionCard from "@/components/SectionCard";
@@ -79,7 +78,7 @@ export default function AuthPage() {
   const isError = message !== "" && !SUCCESS_MESSAGES.includes(message);
 
   return (
-    <PageShell actions={<HomeLink />}>
+    <PageShell>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           Your basketball record. <span className="text-ball">Verified.</span>
