@@ -21,6 +21,10 @@ Jest and React Testing Library run the tests in `src/__tests__/`. They test the 
 | `box-scores.test.ts` | Box score checks (whole numbers, ranges), the warning when players' points differ from the team score, reconciliation status wording, and that reconciled or official entries are locked |
 | `no-date-of-birth.test.ts` | No public page, component or query selects `date_of_birth` (or `*`); the age group comes from the database function |
 | `athlete-columns.test.ts` | No source file selects `athlete` with `*` (or no columns) or reads `date_of_birth` with `.select`; the date of birth is read only through `athlete_dob()`, and a refusal is never mistaken for "not set" |
+| `forgot-password.test.tsx` | The sign-in form has a "Forgot password?" link; the reset email links back to `/auth/reset`; the answer is the same whether or not an email has an account; new passwords need 8–72 characters, typed twice |
+| `player-search.test.ts` | `/players` filters (team, height range, age group, verified) drop bad or injected values; a verification later replaced by a Player-Provided label does not count as verified; there is no birth-date filter |
+| `audit-export.test.ts` | Audit filters accept only known tables, change types, ids and dates; the end date includes the whole day; the CSV keeps commas and quotes in one cell and makes formula-like text harmless |
+| `career-totals.test.ts` | Career totals per season and overall; career per-game figures are career totals divided by career games; the Player Card prints at A6 (105 × 148 mm) and fits the page width |
 | `components.test.tsx` | Trust labels and messages carry their meaning in words ("Team-Verified", "Error:"), not by colour alone |
 
 Not covered by unit tests:

@@ -106,4 +106,46 @@ export function seasonAverages(lines: StatLine[]) {
   return { games, points: avg("points"), rebounds: avg("rebounds"), assists: avg("assists") };
 }
 
+// One Official game the player played in, with the season it belongs to
+export type SeasonLine = {
+  season_id: string;
+  points: number | null;
+  rebounds: number | null;
+  assists: number | null;
+};
+export type SeasonInfo = { id: string; name: string; start_date: string | null };
+export type CareerRow = {
+  seasonId: string | null;
+  name: string;
+  games: number;
+  points: number;
+  rebounds: number;
+  assists: number;
+  ppg: string;
+  rpg: string;
+  apg: string;
+};
+
+function careerRow(seasonId: string | null, name: string, lines: SeasonLine[]): CareerRow {
+  const sum = (key: "points" | "rebounds" | "assists") => lines.reduce((s, l) => s + (l[key] ?? 0), 0);
+  const games = lines.length;
+  const per = (total: number) => (games ? (total / games).toFixed(1) : "0.0");
+  const [points, rebounds, assists] = [sum("points"), sum("rebounds"), sum("assists")];
+  return { seasonId, name, games, points, rebounds, assists, ppg: per(points), rpg: per(rebounds), apg: per(assists) };
+}
+
+// Totals per season (newest season first) and for the whole career. Career per-game figures are
+// career totals divided by career games, not an average of the season averages.
+export function careerTotals(lines: SeasonLine[], seasons: SeasonInfo[]) {
+  if (lines.length === 0) return null;
+  const info = new Map(seasons.map((s) => [s.id, s]));
+  const bySeason = new Map<string, SeasonLine[]>();
+  for (const l of lines) bySeason.set(l.season_id, [...(bySeason.get(l.season_id) ?? []), l]);
+  const rows = [...bySeason.entries()]
+    .map(([id, ls]) => ({ row: careerRow(id, info.get(id)?.name ?? "Unknown season", ls), start: info.get(id)?.start_date ?? "" }))
+    .sort((a, b) => b.start.localeCompare(a.start) || a.row.name.localeCompare(b.row.name))
+    .map((x) => x.row);
+  return { seasons: rows, career: careerRow(null, "Career", lines) };
+}
+
 export const HAND_LABELS: Record<string, string> = { right: "Right", left: "Left", both: "Both" };

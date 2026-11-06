@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import PageShell from "@/components/PageShell";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 import PrintButton from "@/components/PrintButton";
+import { CARD_PRINT_CSS } from "@/lib/card-print";
 import { publicClient } from "@/lib/league";
 import { photoUrl } from "@/lib/photos";
 import { socialLinks } from "@/lib/social";
@@ -21,29 +22,8 @@ import {
   seasonAverages,
 } from "@/lib/public-athlete";
 
-// A print-ready A5 Player Card. Uses only what the public may read: never date of birth, phone or email.
-
-// On paper: A5 portrait, white background, dark text; gold kept for the border and jersey number,
-// and a dark gold for accent text so it stays readable on white (6.4:1)
-const PRINT_CSS = `
-@page { size: A5 portrait; margin: 8mm; }
-@media print {
-  html, body { background: #fff !important; }
-  main { padding: 0 !important; max-width: none !important; }
-  .pc-card { background: #fff !important; color: #111 !important; border-color: #E0A800 !important;
-             max-width: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .pc-card * { color: #111 !important; }
-  .pc-card .pc-muted { color: #444 !important; }
-  .pc-card .pc-accent { color: #7A5A00 !important; }
-  .pc-card .pc-tile { background: #f4f4f5 !important; }
-  /* Cover band stays in colour on paper, a little shorter to keep the card on one page */
-  .pc-card .pc-cover { height: 24mm !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  /* One A5 page: facts in three columns and the whole card slightly smaller */
-  .pc-card { zoom: 0.85; break-inside: avoid; }
-  .pc-card .pc-facts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-  .pc-card .pc-jersey { -webkit-text-stroke-color: #E0A800 !important; color: transparent !important; }
-}
-`;
+// A print-ready A6 Player Card. Uses only what the public may read: never date of birth, phone or email.
+// The print rules live in lib/card-print.ts.
 
 async function siteUrl() {
   const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
@@ -105,7 +85,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
 
   return (
     <>
-      <style>{PRINT_CSS}</style>
+      <style>{CARD_PRINT_CSS}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href={`/p/${encodeURIComponent(code)}`}
@@ -116,7 +96,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
         <PrintButton />
       </div>
 
-      <article className="pc-card relative mx-auto flex w-full max-w-[460px] flex-col gap-4 overflow-hidden rounded-3xl border-2 border-ball bg-surface p-5">
+      <article className="pc-card relative mx-auto flex w-full max-w-[420px] flex-col gap-4 overflow-hidden rounded-3xl border-2 border-ball bg-surface p-5">
         {cover && (
           // Header band with a fixed height, so nothing moves while the picture loads
           <div aria-hidden className="pc-cover -mx-5 -mt-5 h-32 overflow-hidden bg-raised">
@@ -134,7 +114,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
         )}
 
         <header className="relative flex items-center gap-4 pr-16">
-          <span className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-ball bg-raised font-display text-4xl font-extrabold">
+          <span className="pc-photo flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-ball bg-raised font-display text-4xl font-extrabold">
             {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={photo} alt={`Photo of ${athlete.full_name}`} width={96} height={96} className="size-full object-cover" />
@@ -172,7 +152,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
           <section aria-labelledby="pc-avg">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 id="pc-avg" className="pc-accent font-display text-[18px] uppercase tracking-wider text-ball">
-                Season averages
+                Career averages
               </h2>
               <ProvenanceChip kind="game_derived" />
             </div>
@@ -193,7 +173,7 @@ async function PlayerCard({ params }: { params: Promise<{ code: string }> }) {
             alt={`QR code that opens the profile of ${athlete.full_name}`}
             width={112}
             height={112}
-            className="shrink-0 rounded-lg bg-white p-1"
+            className="pc-qr shrink-0 rounded-lg bg-white p-1"
           />
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-sm font-semibold">Scan for the full, live profile</p>

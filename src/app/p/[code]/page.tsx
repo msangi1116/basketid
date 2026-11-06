@@ -9,13 +9,14 @@ import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip
 import GalleryLightbox from "@/components/GalleryLightbox";
 import FollowLinks from "@/components/FollowLinks";
 import {
+  type SeasonInfo,
   type StatLine,
+  careerTotals,
   feetInches,
   getPublicAthlete,
   initials,
   positionText,
   latestLabels,
-  seasonAverages,
   toKind,
 } from "@/lib/public-athlete";
 import { isPhotoPath, photoUrl } from "@/lib/photos";
@@ -61,6 +62,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 type GameLogEntry = {
   gameId: string;
+  seasonId: string;
   date: string;
   opponent: string;
   points: number;
@@ -69,8 +71,8 @@ type GameLogEntry = {
   result: { letter: "W" | "L" | "T"; word: string; score: string } | null;
 };
 
-// Builds the last 10 Official games from the player's stat lines, newest first
-async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise<GameLogEntry[]> {
+// Every Official game from the player's stat lines, newest first
+async function loadGames(supabase: SupabaseClient, lines: StatLine[]): Promise<GameLogEntry[]> {
   const subs = await supabase
     .from("box_score_submission")
     .select("id, game_id, team_id")
@@ -80,12 +82,13 @@ async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise
 
   const games = await supabase
     .from("game")
-    .select("id, game_date, home_team_id, away_team_id, home_score, away_score")
+    .select("id, season_id, game_date, home_team_id, away_team_id, home_score, away_score")
     .in("id", subList.map((s) => s.game_id));
   const gameList =
     (games.data as
       | {
           id: string;
+          season_id: string;
           game_date: string;
           home_team_id: string;
           away_team_id: string;
@@ -119,6 +122,7 @@ async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise
 
     entries.push({
       gameId: game.id,
+      seasonId: game.season_id,
       date: game.game_date,
       opponent: teamName.get(isHome ? game.away_team_id : game.home_team_id) ?? "Unknown team",
       points: line.points ?? 0,
@@ -127,7 +131,13 @@ async function loadGameLog(supabase: SupabaseClient, lines: StatLine[]): Promise
       result,
     });
   }
-  return entries.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  return entries.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+async function loadSeasons(supabase: SupabaseClient, ids: string[]) {
+  if (ids.length === 0) return [];
+  const { data } = await supabase.from("season").select("id, name, start_date").in("id", ids);
+  return (data as SeasonInfo[] | null) ?? [];
 }
 
 function formatDate(d: string) {
@@ -186,8 +196,14 @@ async function PublicProfile({
     .map((g) => ({ id: g.id, url: photoUrl(g.path)!, caption: g.caption }));
 
   const statLines = (statResult.data as StatLine[] | null) ?? [];
-  const averages = seasonAverages(statLines);
-  const gameLog = averages ? await loadGameLog(supabase, statLines) : [];
+  const games = statLines.length ? await loadGames(supabase, statLines) : [];
+  const gameLog = games.slice(0, 10);
+  const career = careerTotals(
+    games.map((g) => ({ season_id: g.seasonId, points: g.points, rebounds: g.rebounds, assists: g.assists })),
+    await loadSeasons(supabase, [...new Set(games.map((g) => g.seasonId))])
+  );
+  // The averages box shows the newest season; the career table below covers every season
+  const latest = career?.seasons[0] ?? null;
 
   const ageGroup = (ageGroupResult.data as string | null) ?? null;
   const achievements =
@@ -335,7 +351,7 @@ async function PublicProfile({
       )}
 
       {/* Season averages (Official games only) */}
-      {averages && (
+      {latest && (
         <section aria-labelledby="averages-title" className="rounded-2xl border border-ball bg-ball/14 p-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 id="averages-title" className="font-display text-[22px] uppercase tracking-wider text-ball">
@@ -343,12 +359,13 @@ async function PublicProfile({
             </h2>
             <ProvenanceChip kind="game_derived" />
           </div>
+          <p className="-mt-2 mb-3 text-sm text-steel">{latest.name}</p>
           <dl className="grid grid-cols-2 gap-2">
             {[
-              ["Games played", String(averages.games)],
-              ["Points per game", averages.points],
-              ["Rebounds per game", averages.rebounds],
-              ["Assists per game", averages.assists],
+              ["Games played", String(latest.games)],
+              ["Points per game", latest.ppg],
+              ["Rebounds per game", latest.rpg],
+              ["Assists per game", latest.apg],
             ].map(([label, value]) => (
               <div key={label} className="flex flex-col gap-1 rounded-xl bg-court/60 p-3">
                 <dt className="text-sm text-steel">{label}</dt>
@@ -358,6 +375,61 @@ async function PublicProfile({
           </dl>
           <p className="mt-3 text-sm text-steel">Calculated from Official games only.</p>
         </section>
+      )}
+
+      {/* Career totals across seasons (Official games only) */}
+      {career && (
+        <SectionCard title="Career totals">
+          <div className="-mt-2 mb-3">
+            <ProvenanceChip kind="game_derived" />
+          </div>
+          <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ["Games", String(career.career.games)],
+              ["Points", String(career.career.points)],
+              ["Rebounds", String(career.career.rebounds)],
+              ["Assists", String(career.career.assists)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1 rounded-xl bg-raised p-3">
+                <dt className="text-sm text-steel">Career {label.toLowerCase()}</dt>
+                <dd className="font-display text-[32px] font-extrabold leading-none">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[22rem] text-left text-sm">
+              <caption className="sr-only">Totals and per-game figures for each season and the whole career</caption>
+              <thead className="text-steel">
+                <tr>
+                  <th scope="col" className="py-2 pr-2 font-semibold">Season</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">GP</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">PTS</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">REB</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">AST</th>
+                  <th scope="col" className="py-2 pl-2 text-right font-semibold">PPG</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...career.seasons, career.career].map((r) => {
+                  const total = r.seasonId === null;
+                  return (
+                    <tr key={r.seasonId ?? "career"} className={`border-t border-line ${total ? "font-bold" : ""}`}>
+                      <th scope="row" className="py-2 pr-2 font-[inherit] break-words">{r.name}</th>
+                      <td className="px-2 py-2 text-right tabular-nums">{r.games}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{r.points}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{r.rebounds}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{r.assists}</td>
+                      <td className="py-2 pl-2 text-right tabular-nums">{r.ppg}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-sm text-steel">
+            GP is games played. Career PPG is career points divided by career games. Official games only.
+          </p>
+        </SectionCard>
       )}
 
       {/* Game log (Official games only) */}

@@ -8,6 +8,7 @@ import FormField from "@/components/FormField";
 import Button from "@/components/Button";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import { HOME_FOR_ROLE } from "@/lib/roles";
+import { RESET_SENT_MESSAGE, resetRedirectUrl, resetRequestSchema } from "@/lib/auth-forms";
 
 const ROLE_TRIES = 12;
 const ROLE_WAIT_MS = 800;
@@ -32,7 +33,7 @@ async function findHomePage(isCancelled: () => boolean) {
 
 export default function AuthPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"signin" | "signup">("signup");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signup");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -98,6 +99,16 @@ export default function AuthPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
+    if (mode === "forgot") {
+      const parsed = resetRequestSchema.safeParse({ email: email.trim() });
+      if (!parsed.success) return setMessage({ kind: "error", text: parsed.error.issues[0].message });
+      const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+        redirectTo: resetRedirectUrl(process.env.NEXT_PUBLIC_SITE_URL, window.location.origin),
+      });
+      // Only problems such as "too many requests" are shown; never whether the email has an account
+      if (error && error.status === 429) return setMessage({ kind: "error", text: error.message });
+      return setMessage({ kind: "success", text: RESET_SENT_MESSAGE });
+    }
     if (mode === "signup") {
       // The confirmation link brings people back to /auth, which then sends them to their own page
       const site = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/+$/, "");
@@ -137,6 +148,12 @@ export default function AuthPage() {
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          {mode === "forgot" ? (
+            <div className="flex flex-col gap-1">
+              <h2 className="font-display text-[26px] font-extrabold uppercase leading-none">Reset your password</h2>
+              <p className="text-sm text-steel">Enter your email and we will send you a link to choose a new password.</p>
+            </div>
+          ) : (
           <div
             role="group"
             aria-label="Choose create account or sign in"
@@ -158,6 +175,7 @@ export default function AuthPage() {
               </button>
             ))}
           </div>
+          )}
 
           {mode === "signup" && (
             <fieldset className="flex flex-col gap-3">
@@ -206,21 +224,36 @@ export default function AuthPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <FormField
-              label="Password"
-              type="password"
-              hint="At least 8 characters."
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+            {mode !== "forgot" && (
+              <FormField
+                label="Password"
+                type="password"
+                hint="At least 8 characters."
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            )}
           </div>
 
           <Button type="submit" className="w-full">
-            {mode === "signup" ? "Create account" : "Sign in"}
+            {mode === "signup" ? "Create account" : mode === "signin" ? "Sign in" : "Send reset link"}
           </Button>
+
+          {mode !== "signup" && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessage(null);
+                setMode(mode === "signin" ? "forgot" : "signin");
+              }}
+              className="min-h-12 self-center font-semibold text-circuit-soft underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit"
+            >
+              {mode === "signin" ? "Forgot password?" : "Back to sign in"}
+            </button>
+          )}
         </form>
       )}
 
