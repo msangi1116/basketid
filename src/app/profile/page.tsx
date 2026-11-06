@@ -10,6 +10,7 @@ import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
 import ProvenanceChip from "@/components/ProvenanceChip";
 import { roleLabel } from "@/lib/roles";
+import { fetchDateOfBirth } from "@/lib/athlete-dob";
 import PhotoUploader from "@/components/PhotoUploader";
 import GalleryEditor from "@/components/GalleryEditor";
 import { isPhotoPath, photoUrl } from "@/lib/photos";
@@ -29,7 +30,6 @@ const AVAILABILITY = ["not_set", "available", "open_to_offers", "not_available"]
 type Athlete = {
   id: string;
   full_name: string;
-  date_of_birth: string | null;
   playing_position: string | null;
   secondary_position: string | null;
   dominant_hand: string | null;
@@ -62,7 +62,7 @@ type AchievementRow = { key: string; id?: string; title: string; when: string; d
 type HighlightRow = { key: string; id?: string; title: string; url: string };
 
 const COLUMNS =
-  "id, full_name, date_of_birth, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code, photo_path, cover_path, instagram, tiktok, youtube, x_handle";
+  "id, full_name, playing_position, secondary_position, dominant_hand, height_cm, wingspan_cm, weight_kg, jersey_number, region, former_clubs, leagues, playing_style, international_ready, availability, bio, public_profile, profile_code, photo_path, cover_path, instagram, tiktok, youtube, x_handle";
 const ACHIEVEMENT_COLUMNS = "id, title, description, achieved_on";
 const HIGHLIGHT_COLUMNS = "id, title, url";
 
@@ -100,10 +100,11 @@ const SOCIAL_FIELDS: [SocialKey, "instagram" | "tiktok" | "youtube" | "xHandle"]
 
 const numText = (n: number | null) => (n === null ? "" : String(n));
 
-function toForm(a: Athlete): Form {
+// The date of birth is read separately through athlete_dob(), never selected
+function toForm(a: Athlete, dob: string | null): Form {
   return {
     fullName: a.full_name,
-    dob: a.date_of_birth ?? "",
+    dob: dob ?? "",
     region: a.region ?? "",
     jersey: numText(a.jersey_number),
     position: a.playing_position ?? "",
@@ -312,6 +313,7 @@ export default function ProfilePage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
+  const [dobLoaded, setDobLoaded] = useState(true);
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [coverPath, setCoverPath] = useState<string | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
@@ -393,7 +395,15 @@ export default function ProfilePage() {
         setAthlete(a);
         setPhotoPath(a.photo_path);
         setCoverPath(a.cover_path);
-        setForm(toForm(a));
+        let dob: string | null = null;
+        try {
+          dob = await fetchDateOfBirth(supabase, a.id);
+        } catch (err) {
+          // Saving will leave the stored date of birth untouched, rather than clearing it
+          setDobLoaded(false);
+          setMessage({ kind: "error", text: `Could not load your date of birth: ${(err as Error).message}` });
+        }
+        setForm(toForm(a, dob));
         await makeQr(a);
         try {
           await loadExtras(a.id);
@@ -443,7 +453,9 @@ export default function ProfilePage() {
       setMessage({ kind: "error", text: parsed.error.issues[0].message });
       return;
     }
-    const values = parsed.data;
+    // If the date of birth could not be loaded, leave the stored one as it is instead of overwriting it
+    const { date_of_birth, ...rest } = parsed.data;
+    const values = dobLoaded ? { ...rest, date_of_birth } : rest;
 
     const achievementInput = achievements.filter((r) => r.title.trim() || r.when.trim() || r.description.trim());
     const parsedAchievements = [];

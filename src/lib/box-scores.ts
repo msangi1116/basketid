@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Msg } from "@/components/StatusMessage";
 
 // One team's entry for one game (box_score_submission)
@@ -59,4 +60,38 @@ export function formatGameDate(d: string) {
   return Number.isNaN(date.getTime())
     ? d
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// ---------- box score entry ----------
+
+const count = (label: string, max: number) =>
+  z
+    .number(`${label} must be a number`)
+    .int(`${label} must be a whole number`)
+    .min(0, `${label} can't be below 0`)
+    .max(max, `${label} can be at most ${max}`);
+
+// Checked before a team's box score is saved
+export const boxScoreSchema = z.object({
+  team_score: count("Our final score", 300),
+  opponent_score: count("Opponent's final score", 300),
+  stats: z.array(
+    z.object({
+      athlete_id: z.string(),
+      points: count("Points", 200),
+      rebounds: count("Rebounds", 100),
+      assists: count("Assists", 100),
+      played: z.boolean(),
+    })
+  ),
+});
+
+// Sum of the players' points as typed in the form (empty or invalid boxes count as 0)
+export const pointsTotal = (points: string[]) => points.reduce((sum, p) => sum + (Number(p) || 0), 0);
+
+// True when a final score has been typed and it differs from the players' points.
+// The form shows this as a "Check:" warning; it does not stop saving.
+export function pointsMismatch(ourScore: string, total: number) {
+  const ours = Number(ourScore);
+  return ourScore.trim() !== "" && Number.isFinite(ours) && ours !== total;
 }

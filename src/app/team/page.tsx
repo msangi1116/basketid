@@ -9,6 +9,7 @@ import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
 import Button from "@/components/Button";
 import PhotoUploader from "@/components/PhotoUploader";
+import { fetchDateOfBirth } from "@/lib/athlete-dob";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import BoxScores from "./BoxScores";
@@ -231,7 +232,8 @@ export default function TeamPage() {
     const [a, p] = await Promise.all([
       supabase
         .from("athlete")
-        .select(`id, photo_path, league_listed, ${VERIFY_FIELDS.map(([f]) => f).join(", ")}`)
+        // Every field shown below except the date of birth, which comes from athlete_dob()
+        .select("id, photo_path, league_listed, full_name, playing_position, height_cm, wingspan_cm, weight_kg, dominant_hand, region")
         .eq("id", athleteId)
         .maybeSingle(),
       supabase
@@ -255,7 +257,15 @@ export default function TeamPage() {
       if (!(f in current)) current[f] = toKind(row.provenance);
     }
     setLabels(current);
-    setVerifyAthlete(a.data as unknown as VerifyAthlete);
+
+    let dob: string | null = null;
+    try {
+      dob = await fetchDateOfBirth(supabase, athleteId);
+    } catch (err) {
+      // Without the value there is nothing to verify, so the date of birth shows no tick box
+      setVerifyMsg({ kind: "warning", text: `The date of birth could not be loaded: ${(err as Error).message}` });
+    }
+    setVerifyAthlete({ ...(a.data as unknown as Omit<VerifyAthlete, "date_of_birth">), date_of_birth: dob } as VerifyAthlete);
   }
 
   // Runs a save, shows "Saved." or "Error: ...", then refreshes the roster

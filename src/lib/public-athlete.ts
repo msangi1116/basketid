@@ -73,7 +73,14 @@ export async function getFieldLabels(supabase: SupabaseClient, athleteId: string
     .eq("table_name", "athlete")
     .eq("record_id", athleteId)
     .order("set_at", { ascending: false });
-  const rows = (data as { field_name: string; provenance: string }[] | null) ?? [];
+  return latestLabels((data as ProvenanceRow[] | null) ?? []);
+}
+
+export type ProvenanceRow = { field_name: string; provenance: string };
+
+// Given label rows sorted newest first, the current label of a field is the first one found;
+// a field with no row counts as Player-Provided
+export function latestLabels(rows: ProvenanceRow[]) {
   return (field: string) => toKind(rows.find((x) => x.field_name === field)?.provenance);
 }
 

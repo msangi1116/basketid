@@ -14,6 +14,7 @@ import {
   getPublicAthlete,
   initials,
   positionText,
+  latestLabels,
   seasonAverages,
   toKind,
 } from "@/lib/public-athlete";
@@ -200,7 +201,7 @@ async function PublicProfile({
   const prov = provResult.data ?? [];
 
   // A field with no provenance row counts as Player-Provided
-  const kind = (field: string) => toKind(prov.find((x) => x.field_name === field)?.provenance);
+  const kind = latestLabels(prov);
 
   const availability =
     athlete.availability && athlete.availability !== "not_set"

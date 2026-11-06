@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
@@ -9,7 +8,10 @@ import Button from "@/components/Button";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import {
   type Submission,
+  boxScoreSchema,
   describeReconcile,
+  pointsMismatch,
+  pointsTotal as sumPoints,
   formatGameDate,
   isLocked,
   teamGameStatus,
@@ -27,27 +29,6 @@ type RosterPlayer = { athlete_id: string; jersey_number: number | null; athlete:
 type StatLine = { points: string; rebounds: string; assists: string; played: boolean };
 
 const SUBMISSION_COLUMNS = "id, game_id, team_id, status, team_score, opponent_score";
-
-const count = (label: string, max: number) =>
-  z
-    .number(`${label} must be a number`)
-    .int(`${label} must be a whole number`)
-    .min(0, `${label} can't be below 0`)
-    .max(max, `${label} can be at most ${max}`);
-
-const boxScoreSchema = z.object({
-  team_score: count("Our final score", 300),
-  opponent_score: count("Opponent's final score", 300),
-  stats: z.array(
-    z.object({
-      athlete_id: z.string(),
-      points: count("Points", 200),
-      rebounds: count("Rebounds", 100),
-      assists: count("Assists", 100),
-      played: z.boolean(),
-    })
-  ),
-});
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
 const ZERO: StatLine = { points: "0", rebounds: "0", assists: "0", played: true };
@@ -142,9 +123,8 @@ export default function BoxScores({
   const name = (id: string) => teamNames[id] ?? "Unknown team";
   const opponentOf = (g: Game) => (g.home_team_id === teamId ? g.away_team_id : g.home_team_id);
 
-  const pointsTotal = roster.reduce((sum, r) => sum + (Number(stats[r.athlete_id]?.points) || 0), 0);
-  const ourNumber = Number(ourScore);
-  const totalDiffers = ourScore.trim() !== "" && Number.isFinite(ourNumber) && ourNumber !== pointsTotal;
+  const pointsTotal = sumPoints(roster.map((r) => stats[r.athlete_id]?.points ?? "0"));
+  const totalDiffers = pointsMismatch(ourScore, pointsTotal);
 
   const setStat = (athleteId: string, key: "points" | "rebounds" | "assists", value: string) =>
     setStats((s) => ({ ...s, [athleteId]: { ...(s[athleteId] ?? ZERO), [key]: value } }));
