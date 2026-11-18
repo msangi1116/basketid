@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
-import PageShell from "@/components/PageShell";
+import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import FormField, { inputClass } from "@/components/FormField";
 import Button from "@/components/Button";
@@ -574,26 +574,26 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <PageShell>
+      <DashboardShell>
         <p className="text-steel">Loading…</p>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   if (!userId) {
     return (
-      <PageShell>
+      <DashboardShell>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need an account to build your player profile.</p>
           <Button href="/auth">Sign in</Button>
         </SectionCard>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   if (role !== "player") {
     return (
-      <PageShell>
+      <DashboardShell>
         <SectionCard title="Not a player account">
           <p className="mb-4">
             Player profiles are for players. Your role is {role ? roleLabel(role) : "not set"}.
@@ -602,7 +602,7 @@ export default function ProfilePage() {
             Back to my account
           </Button>
         </SectionCard>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
@@ -611,7 +611,7 @@ export default function ProfilePage() {
   const percent = Math.round((filled / total) * 100);
 
   return (
-    <PageShell>
+    <DashboardShell>
       {/* 1. Live preview */}
       <section
         aria-label="Preview of your profile card"
@@ -1001,7 +1001,7 @@ export default function ProfilePage() {
         </SectionCard>
 
         {/* 11. Visibility */}
-        <SectionCard title="Visibility">
+        <SectionCard id="visibility" title="Visibility">
           <label className="flex cursor-pointer items-start gap-4">
             <input
               type="checkbox"
@@ -1040,7 +1040,7 @@ export default function ProfilePage() {
 
       {/* 13. Public page */}
       {athlete?.public_profile && qr && (
-        <SectionCard title="My public page">
+        <SectionCard id="public-page" title="My public page">
           <div className="flex flex-col items-center gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -1075,7 +1075,7 @@ export default function ProfilePage() {
           </div>
         </SectionCard>
       )}
-    </PageShell>
+    </DashboardShell>
   );
 }
 

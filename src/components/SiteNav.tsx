@@ -18,9 +18,16 @@ const PUBLIC_ITEMS: Item[] = [
 
 // Extra links per role. The database rules are the real protection; this only shows the way.
 const ROLE_ITEMS: Record<string, Item[]> = {
-  player: [{ href: "/profile", label: "My profile" }],
-  team_manager: [{ href: "/team", label: "My team" }],
+  player: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/profile", label: "My profile" },
+  ],
+  team_manager: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/team", label: "My team" },
+  ],
   league_admin: [
+    { href: "/dashboard", label: "Dashboard" },
     { href: "/admin", label: "Admin", exact: true },
     { href: "/admin/audit", label: "Audit log" },
   ],

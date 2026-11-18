@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase-browser";
-import PageShell from "@/components/PageShell";
+import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import Button from "@/components/Button";
 import { inputClass } from "@/components/FormField";
@@ -171,9 +171,9 @@ export default function AuditPage() {
 
   if (!allowed) {
     return (
-      <PageShell>
+      <DashboardShell>
         <p className="text-steel">Loading…</p>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
@@ -184,7 +184,7 @@ export default function AuditPage() {
   const isFiltered = Object.values(applied).some(Boolean);
 
   return (
-    <PageShell width="wide">
+    <DashboardShell width="wide">
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           Audit <span className="text-ball">log</span>
@@ -288,6 +288,6 @@ export default function AuditPage() {
           ))}
         </ol>
       </SectionCard>
-    </PageShell>
+    </DashboardShell>
   );
 }

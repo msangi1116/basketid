@@ -206,7 +206,7 @@ export default function BoxScores({
   }
 
   return (
-    <SectionCard title="Box scores">
+    <SectionCard id="box-scores" title="Box scores">
       <p className="mb-4 text-sm text-steel">
         Enter your scoresheet after each game. When both teams have entered theirs, BasketID compares them.
         Other team&apos;s entry: not visible to you.

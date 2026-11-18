@@ -114,7 +114,7 @@ export default function GameResults({
   const withEntries = games.filter((g) => subs.some((s) => s.game_id === g.id));
 
   return (
-    <SectionCard title="Game results">
+    <SectionCard id="game-results" title="Game results">
       <p className="mb-4 text-sm text-steel">
         Each team enters its own scoresheet. A game can be made official once both entries match.
         Games without any entries are not shown here.

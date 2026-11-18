@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
-import PageShell from "@/components/PageShell";
+import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
@@ -255,40 +255,40 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <PageShell>
+      <DashboardShell>
         <p className="text-steel">Loading…</p>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   if (!signedIn) {
     return (
-      <PageShell>
+      <DashboardShell>
         <SectionCard title="Sign in first">
           <p className="mb-4 text-steel">You need to sign in as a League Administrator to use this page.</p>
           <Button href="/auth">Sign in</Button>
         </SectionCard>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   if (role !== "league_admin") {
     return (
-      <PageShell>
+      <DashboardShell>
         <SectionCard title="Admin">
           <p className="mb-4">This page is for League Administrators.</p>
           <Button href="/auth" variant="secondary">
             Back to my account
           </Button>
         </SectionCard>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   const teamOptions = teams.map((t) => ({ value: t.id, label: t.name }));
 
   return (
-    <PageShell>
+    <DashboardShell>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none">
           League <span className="text-ball">admin</span>
@@ -315,7 +315,7 @@ export default function AdminPage() {
       {loadError && <StatusMessage msg={{ kind: "error", text: loadError }} />}
 
       {/* 1. Seasons */}
-      <SectionCard title="League or season">
+      <SectionCard id="seasons" title="League or season">
         <form onSubmit={saveSeason} className="flex flex-col gap-4">
           <FormField
             label="Name"
@@ -354,7 +354,7 @@ export default function AdminPage() {
       </SectionCard>
 
       {/* 2. Teams */}
-      <SectionCard title="Teams">
+      <SectionCard id="teams" title="Teams">
         <form onSubmit={saveTeam} className="flex flex-col gap-4">
           <FormField
             label="Team name"
@@ -383,7 +383,7 @@ export default function AdminPage() {
       </SectionCard>
 
       {/* 3. Team managers */}
-      <SectionCard title="Team managers">
+      <SectionCard id="managers" title="Team managers">
         {managers.length === 0 ? (
           <p className="rounded-xl border border-line bg-raised p-4 text-steel">
             There are no team managers yet. Ask a team manager to create an account at /auth and
@@ -521,7 +521,7 @@ export default function AdminPage() {
 
       {/* 5. Game results */}
       <GameResults games={games} teamName={teamName} onChanged={loadAll} />
-    </PageShell>
+    </DashboardShell>
   );
 }
 
