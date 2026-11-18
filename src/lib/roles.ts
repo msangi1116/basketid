@@ -39,7 +39,7 @@ export const SIDEBAR_ITEMS: Record<string, SidebarItem[]> = {
     { label: "Dashboard", href: "/dashboard" },
     { label: "Roster", href: "/team#roster" },
     { label: "Verification queue", href: "/team#verify" },
-    { label: "Upload box score PDF", href: "/team/box-scores/upload", soon: true },
+    { label: "Upload box score PDF", href: "/team/box-scores/upload" },
     { label: "Enter box score by hand", href: "/team#box-scores" },
     { label: "Games and results", href: "/dashboard#games" },
     { label: "Team insights", href: "/dashboard#insights" },

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase-browser";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
@@ -13,6 +14,7 @@ import {
   pointsMismatch,
   pointsTotal as sumPoints,
   formatGameDate,
+  saveTeamBoxScore,
   isLocked,
   teamGameStatus,
 } from "@/lib/box-scores";
@@ -158,43 +160,16 @@ export default function BoxScores({
 
     setBusy(true);
     try {
-      // 1. This team's submission: update it if it exists, otherwise create it (status stays pending)
-      let submissionId = own?.id;
-      if (submissionId) {
-        const { error } = await supabase
-          .from("box_score_submission")
-          .update({ team_score: p.data.team_score, opponent_score: p.data.opponent_score, submitted_by: userId })
-          .eq("id", submissionId);
-        if (error) throw new Error(error.message);
-      } else {
-        const { data, error } = await supabase
-          .from("box_score_submission")
-          .insert({
-            game_id: game.id,
-            team_id: teamId,
-            team_score: p.data.team_score,
-            opponent_score: p.data.opponent_score,
-            submitted_by: userId,
-          })
-          .select("id")
-          .single();
-        if (error) throw new Error(error.message);
-        submissionId = data.id as string;
-      }
-
-      // 2. Replace this submission's player lines, one per rostered player (zeros included)
-      const { error: deleteError } = await supabase.from("player_game_stat").delete().eq("submission_id", submissionId);
-      if (deleteError) throw new Error(`Your scores were saved, but the old player numbers could not be cleared: ${deleteError.message}`);
-      if (p.data.stats.length) {
-        const { error: insertError } = await supabase
-          .from("player_game_stat")
-          .insert(p.data.stats.map((s) => ({ ...s, submission_id: submissionId })));
-        if (insertError) throw new Error(`Your scores were saved, but the player numbers were not: ${insertError.message}`);
-      }
-
-      // 3. Compare with the other team's entry
-      const { data: answer, error: rpcError } = await supabase.rpc("reconcile_game", { p_game: game.id });
-      if (rpcError) throw new Error(`Your entry was saved, but it could not be compared yet: ${rpcError.message}`);
+      // Save this team's entry (one line per rostered player, zeros included) and compare it with the other team's
+      const answer = await saveTeamBoxScore(supabase, {
+        gameId: game.id,
+        teamId,
+        userId,
+        existingId: own?.id,
+        teamScore: p.data.team_score,
+        opponentScore: p.data.opponent_score,
+        lines: p.data.stats,
+      });
 
       await load(teamId, seasonId);
       setMsg(describeReconcile(answer));
@@ -210,6 +185,11 @@ export default function BoxScores({
       <p className="mb-4 text-sm text-steel">
         Enter your scoresheet after each game. When both teams have entered theirs, BasketID compares them.
         Other team&apos;s entry: not visible to you.
+      </p>
+      <p className="mb-4 text-sm">
+        <Link href="/team/box-scores/upload" className="font-semibold text-circuit-soft underline underline-offset-4">
+          Upload a photo of the FIBA box score instead
+        </Link>
       </p>
       {loadMsg && (
         <div className="mb-4">
