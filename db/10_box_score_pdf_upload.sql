@@ -2,130 +2,145 @@
 -- STATUS: PROPOSED, NOT RUN. Waiting for approval.
 --
 -- What it adds:
---   A. Shooting and detail columns on player_game_stat (all nullable, so hand entry keeps working)
---   B. box_score_upload: one row per uploaded PDF, linked to the team's box_score_submission
+--   A. Missing FIBA columns on player_game_stat (all nullable, so hand entry keeps working)
+--   B. box_score_upload: one row per uploaded game page, linked to the team's box_score_submission
 --   C. Private storage bucket "box-score-pdfs" with RLS on storage.objects
 --
--- What it does NOT change: box_score_submission, reconcile_game(), make_game_official(),
--- the views, or any existing policy. RLS stays on for everything.
+-- What it does NOT change: existing player_game_stat columns or checks (minutes, points, rebounds,
+-- assists, steals, blocks, turnovers, fouls), box_score_submission, reconcile_game(),
+-- make_game_official(), the views, or any existing policy. RLS stays on for everything.
 --
--- Assumptions to check against basketid_schema.sql before running (marked ASSUMPTION below):
---   1. can_edit_submission(uuid) and can_view_submission(uuid) take a submission id.
---   2. is_admin() takes no arguments.
---   3. log_audit() is a row-level trigger function used as: AFTER INSERT OR UPDATE OR DELETE ... FOR EACH ROW.
---   4. Whether player_game_stat already has steals / blocks / fouls / minutes columns. "add column if not exists"
---      skips any that exist, but then its existing checks apply instead of the ones below.
+-- Confirmed from basketid_schema.sql:
+--   can_view_submission(p_sub uuid) and can_edit_submission(p_sub uuid) return boolean;
+--   can_edit_submission is true only while the submission is 'pending' or 'disputed' (or for an admin).
+--   is_admin() takes no arguments.
+--   log_audit() needs an "id" column and must be attached to each new table by hand.
+--   is_team_staff(p_team uuid) takes a team id.
+--   storage.objects has both owner and owner_id; the delete rule uses owner_id.
+--   player_game_stat uses table-level grants (authenticated: normal access, anon: select) with RLS
+--   deciding rows, so the new columns need no extra grants and none are added here.
+--
+-- Flow this supports (no service-role key anywhere):
+--   1. Browser hashes the PDF (SHA-256) and uploads it straight to Storage at
+--      <team_id>/<game_id>/<sha256>.pdf, as the signed-in manager. (Vercel rejects bodies over 4.5 MB.)
+--   2. Server route reads the file back by that path with the manager's own session, checks the
+--      hash, and returns a draft table. It writes nothing to the database.
+--   3. On Submit: existing blind-entry save (submission + player lines), then insert the
+--      box_score_upload row, then reconcile_game(). The row must come before reconcile_game(),
+--      because a reconciled submission can no longer be edited.
 
 begin;
 
 -- ---------------------------------------------------------------------------
--- A. player_game_stat: FIBA columns
+-- A. player_game_stat: missing FIBA columns
 -- ---------------------------------------------------------------------------
--- Minutes are stored as seconds (FIBA prints MM:SS). REB stays in the existing "rebounds" column,
--- PTS in "points", AST in "assists".
+-- Minutes stay in the existing "minutes" column (whole minutes, mm:ss rounded down by the app).
+-- REB stays in "rebounds", PTS in "points", AST in "assists", STL/BLK/TO/PF in their existing columns.
 
 alter table public.player_game_stat
-  add column if not exists seconds_played integer,
-  add column if not exists fgm            integer,  -- field goals made
-  add column if not exists fga            integer,  -- field goals attempted
-  add column if not exists two_pm         integer,
-  add column if not exists two_pa         integer,
-  add column if not exists three_pm       integer,
-  add column if not exists three_pa       integer,
-  add column if not exists ftm            integer,
-  add column if not exists fta            integer,
-  add column if not exists oreb           integer,
-  add column if not exists dreb           integer,
-  add column if not exists steals         integer,
-  add column if not exists blocks         integer,
-  add column if not exists turnovers      integer,
-  add column if not exists fouls          integer,  -- PF
-  add column if not exists fouls_drawn    integer,  -- FD
-  add column if not exists plus_minus     integer;
+  add column fg_made     integer,
+  add column fg_att      integer,
+  add column two_made    integer,
+  add column two_att     integer,
+  add column three_made  integer,
+  add column three_att   integer,
+  add column ft_made     integer,
+  add column ft_att      integer,
+  add column off_reb     integer,
+  add column def_reb     integer,
+  add column fouls_drawn integer,
+  add column plus_minus  integer,
+  add column efficiency  integer;
 
--- Ranges. NULL always passes, so rows entered by hand (no shot data) are unaffected.
+-- In SQL a check on NULL passes, so rows without these numbers (hand entry, old games) are unaffected.
 alter table public.player_game_stat
-  add constraint pgs_seconds_range   check (seconds_played is null or seconds_played between 0 and 4200), -- 70 min covers several overtimes
-  add constraint pgs_counts_nonneg   check (
-    coalesce(fgm, 0) >= 0 and coalesce(fga, 0) >= 0 and coalesce(two_pm, 0) >= 0 and coalesce(two_pa, 0) >= 0
-    and coalesce(three_pm, 0) >= 0 and coalesce(three_pa, 0) >= 0 and coalesce(ftm, 0) >= 0 and coalesce(fta, 0) >= 0
-    and coalesce(oreb, 0) >= 0 and coalesce(dreb, 0) >= 0 and coalesce(steals, 0) >= 0 and coalesce(blocks, 0) >= 0
-    and coalesce(turnovers, 0) >= 0 and coalesce(fouls_drawn, 0) >= 0
+  add constraint pgs_fiba_nonneg check (
+    fg_made >= 0 and fg_att >= 0 and two_made >= 0 and two_att >= 0
+    and three_made >= 0 and three_att >= 0 and ft_made >= 0 and ft_att >= 0
+    and off_reb >= 0 and def_reb >= 0 and fouls_drawn >= 0
   ),
-  add constraint pgs_counts_max      check (
-    coalesce(fga, 0) <= 100 and coalesce(fta, 0) <= 60 and coalesce(steals, 0) <= 50 and coalesce(blocks, 0) <= 50
-    and coalesce(turnovers, 0) <= 50 and coalesce(fouls_drawn, 0) <= 50
+  add constraint pgs_fiba_max check (
+    fg_att <= 100 and ft_att <= 60 and off_reb <= 60 and def_reb <= 60 and fouls_drawn <= 30
   ),
-  add constraint pgs_plus_minus      check (plus_minus is null or plus_minus between -200 and 200),
-  -- Shot columns come as a set: all eight filled or all eight empty
-  add constraint pgs_shots_complete  check (num_nulls(fgm, fga, two_pm, two_pa, three_pm, three_pa, ftm, fta) in (0, 8)),
+  add constraint pgs_plus_minus_range check (plus_minus between -200 and 200),
+  add constraint pgs_efficiency_range check (efficiency between -100 and 200),
+  -- The eight shooting numbers come as a set: all filled or all empty
+  add constraint pgs_shots_complete check (
+    num_nulls(fg_made, fg_att, two_made, two_att, three_made, three_att, ft_made, ft_att) in (0, 8)
+  ),
   -- Made <= attempted, FG = 2P + 3P, and PTS = 2*(FG - 3P) + 3*3P + FT
-  add constraint pgs_shots_arith     check (
-    fgm is null or (
-      fgm <= fga and two_pm <= two_pa and three_pm <= three_pa and ftm <= fta
-      and fgm = two_pm + three_pm
-      and fga = two_pa + three_pa
-      and points = 2 * (fgm - three_pm) + 3 * three_pm + ftm
+  add constraint pgs_shots_arith check (
+    fg_made is null or (
+      fg_made <= fg_att and two_made <= two_att and three_made <= three_att and ft_made <= ft_att
+      and fg_made = two_made + three_made
+      and fg_att = two_att + three_att
+      and points = 2 * (fg_made - three_made) + 3 * three_made + ft_made
     )
   ),
   -- OREB and DREB together, and they add up to REB
-  add constraint pgs_reb_split       check (num_nulls(oreb, dreb) in (0, 2) and (oreb is null or oreb + dreb = rebounds));
-
--- Only add the fouls range if this fix created the column (an existing fouls column keeps its own 0-6 check)
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.player_game_stat'::regclass and pg_get_constraintdef(oid) ilike '%fouls%'
-      and conname <> 'pgs_counts_nonneg' and conname <> 'pgs_counts_max'
-  ) then
-    alter table public.player_game_stat
-      add constraint pgs_fouls_range check (fouls is null or fouls between 0 and 6);
-  end if;
-end $$;
+  add constraint pgs_reb_split check (
+    num_nulls(off_reb, def_reb) in (0, 2) and (off_reb is null or off_reb + def_reb = rebounds)
+  );
 
 -- ---------------------------------------------------------------------------
--- B. box_score_upload: record of each PDF behind a submission
+-- B. box_score_upload: the PDF behind a submission
 -- ---------------------------------------------------------------------------
--- Written only when the manager presses Submit (the parser never writes anything).
--- Rows are never updated or deleted: a corrected PDF is a new row, so the evidence trail stays complete.
+-- Written only on Submit. Never updated or deleted: a corrected page is a new row.
 
-create table if not exists public.box_score_upload (
-  id              uuid primary key default gen_random_uuid(),
+create table public.box_score_upload (
+  id              uuid primary key default gen_random_uuid(),   -- log_audit() reads new.id / old.id
   submission_id   uuid not null references public.box_score_submission(id) on delete restrict,
-  storage_path    text not null unique,                      -- "<submission_id>/<sha256>.pdf" in bucket box-score-pdfs
+  storage_path    text not null unique,                         -- "<team_id>/<game_id>/<sha256>.pdf"
   sha256          text not null check (sha256 ~ '^[0-9a-f]{64}$'),
-  file_bytes      integer not null check (file_bytes between 1 and 5242880),   -- 5 MB
-  page_count      integer check (page_count between 1 and 20),
-  parser_version  text not null check (char_length(parser_version) <= 40),
+  file_bytes      integer not null check (file_bytes between 1 and 5242880),   -- 5 MB, same as the bucket
+  page_count      integer not null check (page_count = 1),                     -- one upload = one game page
+  -- How the numbers were read: from the PDF's text, by OCR of a scan, or typed by the manager from a scan
+  extraction      text not null check (extraction in ('text_layer', 'ocr_vision', 'manual_from_scan')),
+  parser_version  text check (char_length(parser_version) <= 40),
   rows_matched    integer not null check (rows_matched between 0 and 30),
   uploaded_by     uuid not null default auth.uid() references public.app_user(id),
   created_at      timestamptz not null default now(),
   unique (submission_id, sha256),
-  -- The path must sit under the submission's own folder and be named by the hash
-  check (storage_path = submission_id::text || '/' || sha256 || '.pdf')
+  check (storage_path like '%/' || sha256 || '.pdf'),
+  -- A parser version is required for text_layer and ocr_vision, not for manual_from_scan
+  check (extraction = 'manual_from_scan' or parser_version is not null)
 );
 
-create index if not exists box_score_upload_submission_idx on public.box_score_upload (submission_id);
+create index box_score_upload_submission_idx on public.box_score_upload (submission_id);
 
 alter table public.box_score_upload enable row level security;
 
 revoke all on public.box_score_upload from anon;
+revoke all on public.box_score_upload from authenticated;
 grant select, insert on public.box_score_upload to authenticated;
 
--- ASSUMPTION 1 and 2
 create policy box_score_upload_select on public.box_score_upload
   for select to authenticated
   using (public.is_admin() or public.can_view_submission(submission_id));
 
--- Only staff who may edit the submission (so not once it is reconciled or official), and only as themselves
 create policy box_score_upload_insert on public.box_score_upload
   for insert to authenticated
-  with check (uploaded_by = auth.uid() and public.can_edit_submission(submission_id));
+  with check (
+    uploaded_by = auth.uid()
+    -- Only while the submission is still pending or disputed (or by an admin)
+    and public.can_edit_submission(submission_id)
+    -- The file must sit in the folder of this submission's own team and game
+    and storage_path = (
+      select s.team_id::text || '/' || s.game_id::text || '/' || sha256 || '.pdf'
+      from public.box_score_submission s
+      where s.id = submission_id
+    )
+    -- ...and really be in the bucket, with the size the row claims
+    and exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'box-score-pdfs'
+        and o.name = storage_path
+        and (o.metadata ->> 'size')::bigint = file_bytes
+    )
+  );
 
 -- No update or delete policy: with RLS on, both are refused for everyone.
 
--- ASSUMPTION 3: same audit trigger as the other audited tables
 create trigger audit_box_score_upload
   after insert or update or delete on public.box_score_upload
   for each row execute function public.log_audit();
@@ -138,24 +153,47 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('box-score-pdfs', 'box-score-pdfs', false, 5242880, array['application/pdf'])
 on conflict (id) do nothing;
 
--- Upload: only into "<submission_id>/..." for a submission the user may edit
+-- Upload: "<team_id>/<game_id>/<64 hex>.pdf", by staff of that team, for a game that
+-- team plays in, and only while the team's entry for that game is not yet reconciled or official.
 create policy box_score_pdfs_insert on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'box-score-pdfs'
-    and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
-    and public.can_edit_submission(((storage.foldername(name))[1])::uuid)
+    and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f]{64}\.pdf$'
+    and (public.is_admin() or public.is_team_staff((split_part(name, '/', 1))::uuid))
+    and exists (
+      select 1 from public.game g
+      where g.id = (split_part(name, '/', 2))::uuid
+        and (split_part(name, '/', 1))::uuid in (g.home_team_id, g.away_team_id)
+        and g.status is distinct from 'official'
+    )
+    and not exists (
+      select 1 from public.box_score_submission s
+      where s.game_id = (split_part(name, '/', 2))::uuid
+        and s.team_id = (split_part(name, '/', 1))::uuid
+        and s.status in ('reconciled', 'official')
+    )
   );
 
--- Read: the team's staff and league administrators
+-- Read: that team's staff and league administrators (the server route reads with the manager's session)
 create policy box_score_pdfs_select on storage.objects
   for select to authenticated
   using (
     bucket_id = 'box-score-pdfs'
-    and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
-    and (public.is_admin() or public.can_view_submission(((storage.foldername(name))[1])::uuid))
+    and name ~ '^[0-9a-f-]{36}/'
+    and (public.is_admin() or public.is_team_staff((split_part(name, '/', 1))::uuid))
   );
 
--- No update or delete policy for this bucket: stored PDFs can't be replaced or removed.
+-- Delete: only your own upload, and only while no box_score_upload row points at it
+-- (a wrong page picked by mistake). Once submitted, a file can never be removed.
+create policy box_score_pdfs_delete_unsubmitted on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'box-score-pdfs'
+    and owner_id = auth.uid()::text
+    and not exists (select 1 from public.box_score_upload u where u.storage_path = name)
+  );
+
+-- No update policy: a stored PDF can't be overwritten.
 
 commit;
