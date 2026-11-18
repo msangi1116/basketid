@@ -74,8 +74,14 @@ describe("checks before submit", () => {
 
   test("minutes must add up to 200:00, or the overtime length", () => {
     const rows = draft();
-    rows[1] = { ...rows[1], min: "39:59" };
+    rows[1] = { ...rows[1], min: "39:00" };
     expect(byId(runChecks(rows, totalsOf(rows).pts, 40), "minutes").pass).toBe(false);
+    // Rounding: within a second per player still passes (5 players: 199:55 to 200:05)
+    const rounded = draft();
+    rounded[1] = { ...rounded[1], min: "40:01" };
+    expect(byId(runChecks(rounded, totalsOf(rounded).pts, 40), "minutes").pass).toBe(true);
+    rounded[2] = { ...rounded[2], min: "40:05" };
+    expect(byId(runChecks(rounded, totalsOf(rounded).pts, 40), "minutes").pass).toBe(false); // 200:06
     const ot = draft().map((r) => ({ ...r, min: "45:00" }));
     expect(byId(runChecks(ot, totalsOf(ot).pts, 45), "minutes").pass).toBe(true);
     expect(byId(runChecks(ot, totalsOf(ot).pts, 40), "minutes").pass).toBe(false);

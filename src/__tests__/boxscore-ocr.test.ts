@@ -39,6 +39,7 @@ describe("choosing the reader with OCR_PROVIDER", () => {
   });
   test("anything else is a clear setup error", () => {
     expect(() => ocrProvider("google")).toThrow(OcrServiceError);
+    expect(() => ocrProvider("openai")).toThrow('OCR_PROVIDER must be "tesseract", "gemini" or "anthropic".');
   });
   test("the default adapter is Tesseract", () => {
     const before = process.env.OCR_PROVIDER;

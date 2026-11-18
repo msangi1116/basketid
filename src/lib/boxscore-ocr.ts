@@ -1,11 +1,18 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { ApiError as GeminiApiError, GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
 import path from "node:path";
+import { z } from "zod";
 import { boxScoreSheetSchema, sheetToDraft, type BoxScoreSheet, type DraftSheet } from "./boxscore-sheet";
 import { TableNotFoundError, prepareImage, rebuildSheet, recognizeWords, type Pixels } from "./boxscore-tesseract";
 
+// Gemini model used when OCR_PROVIDER=gemini: the newest stable Flash model with a free tier on the
+// Gemini API (checked on Google's pricing and models pages, November 2026)
+export const GEMINI_MODEL = "gemini-3.8-flash";
+
 // Server only. Reads a photographed FIBA box score page into a draft table.
 // Swappable: the parse route only knows the OcrAdapter interface, and tests replace it with a fake.
+// Readers: "tesseract" (free, local, the default), "gemini" (free tier API), "anthropic" (paid API).
 
 // data: the page as an image file. pixels: the same page as raw RGBA, used by the free reader
 export type PageImage = { data: Buffer; mediaType: "image/jpeg" | "image/png"; pixels?: Pixels };
@@ -122,20 +129,89 @@ export function tesseractAdapter(): OcrAdapter {
   };
 }
 
+// ---------- free tier API: Gemini ----------
+
+// The same output shape as the Anthropic reader, as a plain JSON Schema for Gemini's structured output
+const SHEET_JSON_SCHEMA = (() => {
+  const schema = { ...(z.toJSONSchema(boxScoreSheetSchema) as Record<string, unknown>) };
+  delete schema.$schema;
+  return schema;
+})();
+
+// The part of the Gemini client this reader uses, so tests can pass a fake
+export type GeminiClient = { models: { generateContent(params: GenerateContentParameters): Promise<GenerateContentResponse> } };
+
+const GEMINI_DECLINED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"]);
+
+export function geminiAdapter(client?: GeminiClient): OcrAdapter {
+  return {
+    version: `gemini/1 ${GEMINI_MODEL}`,
+    // A vision model reading the photo, like the Anthropic reader: a value the database already allows
+    extraction: "ocr_vision",
+    async read(image) {
+      if (!client && !process.env.GEMINI_API_KEY) throw new OcrServiceError("Reading photos with Gemini is not set up on this server yet (no API key).");
+      // Reads GEMINI_API_KEY on the server only. Never exposed to the browser.
+      const ai = client ?? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      let response: GenerateContentResponse;
+      try {
+        response = await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: [
+            {
+              role: "user",
+              parts: [{ inlineData: { mimeType: image.mediaType, data: image.data.toString("base64") } }, { text: "Transcribe this box score page." }],
+            },
+          ],
+          // Same instructions and the same strict JSON shape as the Anthropic reader
+          config: { systemInstruction: SYSTEM, responseMimeType: "application/json", responseJsonSchema: SHEET_JSON_SCHEMA, maxOutputTokens: 16000 },
+        });
+      } catch (err) {
+        if (err instanceof GeminiApiError) {
+          // The free tier allows only a few requests per minute and per day
+          if (err.status === 429) throw new OcrServiceError("The free Gemini reader is busy or has reached its limit. Try again in a minute.", { cause: err });
+          if (err.status === 401 || err.status === 403) throw new OcrServiceError("The Gemini API key was refused.", { cause: err });
+          throw new OcrServiceError(`The Gemini reader failed (${err.status}).`, { cause: err });
+        }
+        throw new OcrServiceError("The Gemini reader could not be reached.", { cause: err });
+      }
+
+      if (response.promptFeedback?.blockReason) throw new OcrServiceError("The Gemini reader declined this page.");
+      const finish = response.candidates?.[0]?.finishReason;
+      if (finish && GEMINI_DECLINED.has(finish)) throw new OcrServiceError("The Gemini reader declined this page.");
+      if (finish === "MAX_TOKENS") throw new OcrUnreadableError("The page has more rows than expected.");
+      let json: unknown;
+      try {
+        json = JSON.parse(response.text ?? "");
+      } catch {
+        throw new OcrUnreadableError("The page could not be turned into a table.");
+      }
+      const sheet = boxScoreSheetSchema.safeParse(json);
+      if (!sheet.success) throw new OcrUnreadableError("The page could not be turned into a table.");
+      // Same checks and the same text-cell converter as the Anthropic reader
+      return sheetToDraft(checkSheet(sheet.data));
+    },
+  };
+}
+
 // ---------- choosing the reader ----------
 
-// OCR_PROVIDER = "anthropic" (paid vision API) or "tesseract" (free, the default when unset)
-export function ocrProvider(value = process.env.OCR_PROVIDER): "anthropic" | "tesseract" {
+export type OcrProvider = "anthropic" | "gemini" | "tesseract";
+
+// OCR_PROVIDER = "tesseract" (free, local, the default when unset), "gemini" (free tier API) or "anthropic" (paid API)
+export function ocrProvider(value = process.env.OCR_PROVIDER): OcrProvider {
   const v = (value ?? "").trim().toLowerCase();
   if (v === "" || v === "tesseract") return "tesseract";
-  if (v === "anthropic") return "anthropic";
-  throw new OcrServiceError('OCR_PROVIDER must be "anthropic" or "tesseract".');
+  if (v === "anthropic" || v === "gemini") return v;
+  throw new OcrServiceError('OCR_PROVIDER must be "tesseract", "gemini" or "anthropic".');
 }
 
 let adapter: OcrAdapter | null = null;
 
 export function getOcrAdapter(): OcrAdapter {
-  return (adapter ??= ocrProvider() === "anthropic" ? anthropicVisionAdapter() : tesseractAdapter());
+  if (adapter) return adapter;
+  const provider = ocrProvider();
+  adapter = provider === "anthropic" ? anthropicVisionAdapter() : provider === "gemini" ? geminiAdapter() : tesseractAdapter();
+  return adapter;
 }
 
 // Tests use this to swap in a fake; nothing in the app calls it

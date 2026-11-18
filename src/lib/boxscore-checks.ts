@@ -106,10 +106,13 @@ export function runChecks(rows: DraftRow[], totalsPts: number, gameMinutes: numb
   const seconds = rows.map((r) => parseMinutes(r.min));
   const expected = gameMinutes * 5 * 60;
   const total = seconds.reduce<number>((s, x) => s + (x ?? 0), 0);
+  // The sheet prints each player's time rounded to the second, so the sum can be off by up to a second
+  // per player (the real sample sheet's Dar City table adds up to 200:01)
+  const slack = rows.length;
   checks.push({
     id: "minutes",
-    label: `Minutes add up to ${formatSeconds(expected)} (${gameMinutes}-minute game × 5 players)`,
-    pass: seconds.every((x) => x !== null) && total === expected,
+    label: `Minutes add up to ${formatSeconds(expected)} (${gameMinutes}-minute game × 5 players, within a second per player)`,
+    pass: seconds.every((x) => x !== null) && Math.abs(total - expected) <= slack,
     detail: seconds.some((x) => x === null) ? "Some minutes can't be read." : `Players: ${formatSeconds(total)}.`,
   });
 
