@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase-browser";
-import PageShell from "@/components/PageShell";
+import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import FormField from "@/components/FormField";
 import SelectField from "@/components/SelectField";
@@ -454,29 +454,29 @@ export default function TeamPage() {
 
   if (loading) {
     return (
-      <PageShell>
+      <DashboardShell>
         <p className="text-steel">Loading…</p>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   if (!userId || (role !== "team_manager" && role !== "league_admin")) {
     return (
-      <PageShell>
+      <DashboardShell>
         <SectionCard title="My team">
           <p className="mb-4">This page is for Team Managers.</p>
           <Button href="/auth" variant="secondary">
             {userId ? "Back to my account" : "Sign in"}
           </Button>
         </SectionCard>
-      </PageShell>
+      </DashboardShell>
     );
   }
 
   const team = teams.find((t) => t.id === teamId);
 
   return (
-    <PageShell>
+    <DashboardShell>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[44px] font-extrabold uppercase leading-none break-words">
           {team ? team.name : <>My <span className="text-ball">team</span></>}
@@ -517,7 +517,7 @@ export default function TeamPage() {
           </SectionCard>
 
           {/* 1. Roster */}
-          <SectionCard title="Roster">
+          <SectionCard id="roster" title="Roster">
             {rosterMsg && (
               <div className="mb-4">
                 <StatusMessage msg={rosterMsg} />
@@ -670,7 +670,7 @@ export default function TeamPage() {
           </SectionCard>
 
           {/* 4. Verify details */}
-          <SectionCard title="Verify details">
+          <SectionCard id="verify" title="Verify details">
             {roster.length === 0 ? (
               <p className="text-steel">Add players to the roster first.</p>
             ) : (
@@ -787,7 +787,7 @@ export default function TeamPage() {
           {userId && <BoxScores teamId={teamId} seasonId={seasonId} userId={userId} roster={roster} />}
         </>
       )}
-    </PageShell>
+    </DashboardShell>
   );
 }
 
