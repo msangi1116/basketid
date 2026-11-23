@@ -9,6 +9,9 @@ import { TableNotFoundError, prepareImage, rebuildSheet, recognizeWords, type Pi
 // Gemini model used when OCR_PROVIDER=gemini: the newest stable Flash model with a free tier on the
 // Gemini API (checked on Google's pricing and models pages, November 2026)
 export const GEMINI_MODEL = "gemini-3.8-flash";
+// Used once if GEMINI_MODEL is still overloaded (503) after its retries: the newest stable Flash-Lite
+// model, also on the free tier. A smaller, separate model is less often overloaded at the same moment.
+export const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 
 // Server only. Reads a photographed FIBA box score page into a draft table.
 // Swappable: the parse route only knows the OcrAdapter interface, and tests replace it with a fake.
@@ -22,8 +25,9 @@ export interface OcrAdapter {
   version: string;
   // Saved in box_score_upload.extraction
   extraction: "ocr_vision" | "ocr_tesseract";
-  // Every cell as text; a cell the reader found nothing in is an empty string
-  read(image: PageImage): Promise<DraftSheet>;
+  // Every cell as text; a cell the reader found nothing in is an empty string.
+  // readBy: set when this read used something other than `version` (for example a fallback model)
+  read(image: PageImage): Promise<DraftSheet & { readBy?: string }>;
 }
 
 // The page can't be read as a box score (blurred, cut off, not a FIBA sheet). Ask for manual entry.
@@ -143,7 +147,66 @@ export type GeminiClient = { models: { generateContent(params: GenerateContentPa
 
 const GEMINI_DECLINED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"]);
 
-export function geminiAdapter(client?: GeminiClient): OcrAdapter {
+// Waits before each retry when Google answers 503 (overloaded) or 429 (rate limit): about 2, 5 and 10 s
+export const GEMINI_RETRY_WAITS_MS = [2000, 5000, 10000];
+
+export const GEMINI_MESSAGES = {
+  busy: "Google's free reader is busy right now. Try again in a minute or type it by hand.",
+  rateLimit: "The free Gemini reader is busy or has reached its limit. Try again in a minute.",
+} as const;
+
+const isGeminiStatus = (err: unknown, ...statuses: number[]) => err instanceof GeminiApiError && statuses.includes(err.status);
+
+// Google's error body for the server log. The API key travels in a request header, not in the error, but
+// anything key-like is removed anyway, and so is any long base64 run (the page image is never logged).
+export function redactGeminiError(text: string) {
+  let out = text;
+  const key = process.env.GEMINI_API_KEY;
+  if (key) out = out.split(key).join("[redacted key]");
+  return out.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted key]").replace(/[A-Za-z0-9+/=]{200,}/g, "[long data removed]");
+}
+
+function logGeminiError(model: string, attempt: number, err: unknown) {
+  const status = err instanceof GeminiApiError ? err.status : "no status";
+  const body = err instanceof Error ? err.message : String(err);
+  // Server console only; the browser gets the plain message from toServiceError
+  console.error(`[gemini] ${model} attempt ${attempt} failed (${status}): ${redactGeminiError(body)}`);
+}
+
+// The message the manager sees for an error that ended the read
+function toServiceError(err: unknown) {
+  if (err instanceof GeminiApiError) {
+    if (err.status === 503) return new OcrServiceError(GEMINI_MESSAGES.busy, { cause: err });
+    // The free tier allows only a few requests per minute and per day
+    if (err.status === 429) return new OcrServiceError(GEMINI_MESSAGES.rateLimit, { cause: err });
+    if (err.status === 401 || err.status === 403) return new OcrServiceError("The Gemini API key was refused.", { cause: err });
+    return new OcrServiceError(`The Gemini reader failed (${err.status}).`, { cause: err });
+  }
+  return new OcrServiceError("The Gemini reader could not be reached.", { cause: err });
+}
+
+type GeminiOptions = {
+  // Tests pass a fake that doesn't wait; the server really waits
+  sleep?: (ms: number) => Promise<void>;
+};
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function geminiAdapter(client?: GeminiClient, { sleep = realSleep }: GeminiOptions = {}): OcrAdapter {
+  // Tries one model, retrying after 503 and 429 with the waits above; rethrows the last error
+  async function withRetries(ai: GeminiClient, params: GenerateContentParameters) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await ai.models.generateContent(params);
+      } catch (err) {
+        logGeminiError(params.model, attempt, err);
+        const retriesUsed = attempt - 1;
+        if (!isGeminiStatus(err, 503, 429) || retriesUsed >= GEMINI_RETRY_WAITS_MS.length) throw err;
+        await sleep(GEMINI_RETRY_WAITS_MS[retriesUsed]);
+      }
+    }
+  }
+
   return {
     version: `gemini/1 ${GEMINI_MODEL}`,
     // A vision model reading the photo, like the Anthropic reader: a value the database already allows
@@ -152,27 +215,33 @@ export function geminiAdapter(client?: GeminiClient): OcrAdapter {
       if (!client && !process.env.GEMINI_API_KEY) throw new OcrServiceError("Reading photos with Gemini is not set up on this server yet (no API key).");
       // Reads GEMINI_API_KEY on the server only. Never exposed to the browser.
       const ai = client ?? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const request = (model: string): GenerateContentParameters => ({
+        model,
+        contents: [
+          {
+            role: "user",
+            parts: [{ inlineData: { mimeType: image.mediaType, data: image.data.toString("base64") } }, { text: "Transcribe this box score page." }],
+          },
+        ],
+        // Same instructions and the same strict JSON shape as the Anthropic reader
+        config: { systemInstruction: SYSTEM, responseMimeType: "application/json", responseJsonSchema: SHEET_JSON_SCHEMA, maxOutputTokens: 16000 },
+      });
+
       let response: GenerateContentResponse;
+      let usedModel = GEMINI_MODEL;
       try {
-        response = await ai.models.generateContent({
-          model: GEMINI_MODEL,
-          contents: [
-            {
-              role: "user",
-              parts: [{ inlineData: { mimeType: image.mediaType, data: image.data.toString("base64") } }, { text: "Transcribe this box score page." }],
-            },
-          ],
-          // Same instructions and the same strict JSON shape as the Anthropic reader
-          config: { systemInstruction: SYSTEM, responseMimeType: "application/json", responseJsonSchema: SHEET_JSON_SCHEMA, maxOutputTokens: 16000 },
-        });
+        response = await withRetries(ai, request(GEMINI_MODEL));
       } catch (err) {
-        if (err instanceof GeminiApiError) {
-          // The free tier allows only a few requests per minute and per day
-          if (err.status === 429) throw new OcrServiceError("The free Gemini reader is busy or has reached its limit. Try again in a minute.", { cause: err });
-          if (err.status === 401 || err.status === 403) throw new OcrServiceError("The Gemini API key was refused.", { cause: err });
-          throw new OcrServiceError(`The Gemini reader failed (${err.status}).`, { cause: err });
+        // Still overloaded after the retries: one try on the smaller fallback model. Only one, so the
+        // whole read stays inside the parse route's 60-second limit.
+        if (!isGeminiStatus(err, 503)) throw toServiceError(err);
+        usedModel = GEMINI_FALLBACK_MODEL;
+        try {
+          response = await ai.models.generateContent(request(GEMINI_FALLBACK_MODEL));
+        } catch (fallbackErr) {
+          logGeminiError(GEMINI_FALLBACK_MODEL, 1, fallbackErr);
+          throw toServiceError(fallbackErr);
         }
-        throw new OcrServiceError("The Gemini reader could not be reached.", { cause: err });
       }
 
       if (response.promptFeedback?.blockReason) throw new OcrServiceError("The Gemini reader declined this page.");
@@ -188,7 +257,9 @@ export function geminiAdapter(client?: GeminiClient): OcrAdapter {
       const sheet = boxScoreSheetSchema.safeParse(json);
       if (!sheet.success) throw new OcrUnreadableError("The page could not be turned into a table.");
       // Same checks and the same text-cell converter as the Anthropic reader
-      return sheetToDraft(checkSheet(sheet.data));
+      const draft = sheetToDraft(checkSheet(sheet.data));
+      // Record the fallback model in box_score_upload.parser_version when it did the reading
+      return usedModel === GEMINI_MODEL ? draft : { ...draft, readBy: `gemini/1 ${usedModel}` };
     },
   };
 }

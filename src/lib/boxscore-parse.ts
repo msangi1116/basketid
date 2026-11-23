@@ -39,8 +39,9 @@ export async function parseStoredPage(path: string, { supabase, adapter, render 
   if (image.pages !== 1) return fail("not_one_page", `Upload one game page at a time (this file has ${image.pages} pages).`);
 
   try {
-    const sheet = await adapter.read({ data: image.jpeg, mediaType: "image/jpeg", pixels: image.pixels });
-    return { ok: true, sheet, parserVersion: adapter.version, extraction: adapter.extraction };
+    const { readBy, ...sheet } = await adapter.read({ data: image.jpeg, mediaType: "image/jpeg", pixels: image.pixels });
+    // readBy: the model that actually read the page, when it wasn't the adapter's usual one (a fallback)
+    return { ok: true, sheet, parserVersion: readBy ?? adapter.version, extraction: adapter.extraction };
   } catch (err) {
     if (err instanceof OcrUnreadableError) return fail("unreadable", err.message);
     if (err instanceof OcrServiceError) return fail("ocr_failed", err.message);
