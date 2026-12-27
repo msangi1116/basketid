@@ -205,3 +205,8 @@ export function toStatLine(r: DraftRow) {
     efficiency: r.eff,
   };
 }
+
+// Matches one review row to a roster player (after "Add to roster" or "Did you mean ...?"). The checks are
+// worked out from the rows on every render, so they update as soon as this runs.
+export const assignRow = (rows: EditRow[], index: number, athleteId: string): EditRow[] =>
+  rows.map((r, j) => (j === index ? { ...r, athleteId } : r));
