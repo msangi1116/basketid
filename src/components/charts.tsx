@@ -3,13 +3,19 @@
 import { useState } from "react";
 
 // Small SVG charts for the dashboards, no chart library (keeps pages light on slow networks).
-// Colours: the player or main series is gold (ball); a comparison series (team average, earlier games)
-// is the muted outline colour, drawn dashed or hollow, and always named in a legend, so colour is never
-// the only clue. Every chart has a text readout for hover, tap and keyboard focus.
+// Colours come from the chart tokens in globals.css: on a dark card the main series is gold; on a light
+// card (.surface-light) it is dark green with the latest value in deep amber, grid lines light grey.
+// A comparison series (team average, earlier games) is drawn dashed or hollow and always named in a
+// legend, so colour is never the only clue. Every chart has a text readout for hover, tap and keyboard
+// focus, and a visible focus outline.
 
-const MAIN = "var(--color-ball)";
-const COMPARE = "var(--color-outline)";
-const GRID = "var(--color-line)";
+const MAIN = "var(--color-chart-main)";
+const COMPARE = "var(--color-chart-compare)";
+const GRID = "var(--color-chart-grid)";
+// The current or latest value (last game, this month)
+const HIGHLIGHT = "var(--color-chart-highlight)";
+// Keyboard focus on a chart's hit area: an outline in the focus colour (orange on dark, burnt orange on light)
+const FOCUS = "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-circuit";
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -114,7 +120,14 @@ export function LineChart({
         <path d={path} fill="none" stroke={MAIN} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {points.map((p, i) => (
           <g key={i}>
-            <circle cx={x(i)} cy={y(p.value)} r={active === i ? 6 : 4} fill={MAIN} stroke="var(--color-surface)" strokeWidth={2} />
+            <circle
+              cx={x(i)}
+              cy={y(p.value)}
+              r={active === i ? 6 : i === points.length - 1 ? 5 : 4}
+              fill={i === points.length - 1 ? HIGHLIGHT : MAIN}
+              stroke="var(--color-surface)"
+              strokeWidth={2}
+            />
             {/* Hit target wider than the dot, and reachable by keyboard */}
             <rect
               x={x(i) - step / 2}
@@ -127,7 +140,7 @@ export function LineChart({
               onMouseEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
-              className="outline-none"
+              className={FOCUS}
             />
           </g>
         ))}
@@ -149,8 +162,8 @@ export function LineChart({
           a
             ? `${a.label}${a.detail ? ` · ${a.detail}` : ""}: ${fmt(a.value)} ${unit}`
             : reference
-              ? `Dashed line: ${reference.label} ${fmt(reference.value)}. Point at a game to see it.`
-              : "Point at a game to see it."
+              ? `Dashed line: ${reference.label} ${fmt(reference.value)}. The larger dot is the latest game. Point at a game to see it.`
+              : "The larger dot is the latest game. Point at a game to see it."
         }
       />
     </figure>
@@ -214,14 +227,14 @@ export function Columns({ data, title }: { data: { label: string; value: number 
               {h > 0 && (
                 <path
                   d={`M${cx - bw / 2},${H - pad.b} V${H - pad.b - h + 4} q0,-4 4,-4 H${cx + bw / 2 - 4} q4,0 4,4 V${H - pad.b} Z`}
-                  fill={MAIN}
+                  fill={i === data.length - 1 ? HIGHLIGHT : MAIN}
                   opacity={active === null || active === i ? 1 : 0.6}
                 />
               )}
-              <text x={cx} y={H - pad.b - h - 4} textAnchor="middle" className="fill-chalk text-[10px] font-semibold">
+              <text x={cx} y={H - pad.b - h - 4} textAnchor="middle" className={`fill-chalk text-[10px] ${i === data.length - 1 ? "font-extrabold" : "font-semibold"}`}>
                 {d.value}
               </text>
-              <text x={cx} y={H - 6} textAnchor="middle" className="fill-steel text-[10px]">
+              <text x={cx} y={H - 6} textAnchor="middle" className={`text-[10px] ${i === data.length - 1 ? "fill-chalk font-bold" : "fill-steel"}`}>
                 {d.label}
               </text>
               <rect
@@ -235,13 +248,15 @@ export function Columns({ data, title }: { data: { label: string; value: number 
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
-                className="outline-none"
+                className={FOCUS}
               />
             </g>
           );
         })}
       </svg>
-      <Readout text={a ? `${a.label}: ${a.value}` : "Point at a month to see it."} />
+      <Readout
+        text={a ? `${a.label}: ${a.value}` : data.length ? `Latest month (highlighted): ${data[data.length - 1].label}, ${data[data.length - 1].value}. Point at a month to see it.` : ""}
+      />
     </figure>
   );
 }
@@ -289,7 +304,7 @@ export function Radar({
                 onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
-                className={`text-[12px] font-semibold outline-none ${active === i ? "fill-chalk underline" : "fill-steel"}`}
+                className={`text-[12px] font-semibold ${FOCUS} ${active === i ? "fill-chalk underline" : "fill-steel"}`}
               >
                 {ax.label}
               </text>

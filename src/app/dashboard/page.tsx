@@ -4,6 +4,7 @@ import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import Button from "@/components/Button";
 import { useAccount } from "@/components/AccountNav";
+import T from "@/components/T";
 import PlayerDashboard from "./PlayerDashboard";
 import ManagerDashboard from "./ManagerDashboard";
 import AdminDashboard from "./AdminDashboard";
@@ -17,12 +18,16 @@ export default function DashboardPage() {
     <DashboardShell width="wide">
       {loading ? (
         <p role="status" className="text-steel">
-          Loading your dashboard…
+          <T en="Loading your dashboard…" sw="Inapakia dashibodi yako…" />
         </p>
       ) : !signedIn ? (
-        <SectionCard title="Sign in first">
-          <p className="mb-4 text-steel">Your dashboard shows your own record, team or league.</p>
-          <Button href="/auth">Sign in</Button>
+        <SectionCard title={<T en="Sign in first" sw="Ingia kwanza" />}>
+          <p className="mb-4 text-steel">
+            <T en="Your dashboard shows your own record, team or league." sw="Dashibodi yako inaonyesha rekodi, timu au ligi yako mwenyewe." />
+          </p>
+          <Button href="/auth">
+            <T en="Sign in" sw="Ingia" />
+          </Button>
         </SectionCard>
       ) : role === "player" ? (
         <PlayerDashboard />
@@ -31,8 +36,10 @@ export default function DashboardPage() {
       ) : role === "league_admin" ? (
         <AdminDashboard />
       ) : (
-        <SectionCard title="No role yet">
-          <p className="text-steel">Your account role could not be read. Refresh the page in a moment.</p>
+        <SectionCard title={<T en="No role yet" sw="Bado huna nafasi" />}>
+          <p className="text-steel">
+            <T en="Your account role could not be read. Refresh the page in a moment." sw="Nafasi ya akaunti yako haikusomeka. Pakia upya ukurasa baada ya muda mfupi." />
+          </p>
         </SectionCard>
       )}
     </DashboardShell>

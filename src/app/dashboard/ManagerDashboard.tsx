@@ -19,6 +19,7 @@ import {
   type OfficialResult,
   type TeamGame,
 } from "@/lib/dashboard";
+import { useT } from "@/components/T";
 import { Check, DashboardHeading, Empty, Figure, tableClass, tdClass, thClass } from "./parts";
 
 // Read-only summary of the manager's team for the newest season. Changes are made on /team.
@@ -106,6 +107,7 @@ async function loadTeamSeason(team: Team, seasonId: string): Promise<Data> {
 }
 
 export default function ManagerDashboard() {
+  const t = useT();
   const [teams, setTeams] = useState<Team[]>([]);
   const [season, setSeason] = useState<Season | null>(null);
   const [teamId, setTeamId] = useState("");
@@ -152,18 +154,21 @@ export default function ManagerDashboard() {
 
   if (state === "no-team") {
     return (
-      <SectionCard title={teams.length ? "No season yet" : "No team yet"}>
+      <SectionCard title={teams.length ? t("No season yet", "Bado hakuna msimu") : t("No team yet", "Bado hakuna timu")}>
         <p className="text-steel">
           {teams.length
-            ? "The league administrator has not created a season yet."
-            : "A league administrator needs to add you as staff of a team before your dashboard can show it."}
+            ? t("The league administrator has not created a season yet.", "Msimamizi wa ligi bado hajaunda msimu.")
+            : t(
+                "A league administrator needs to add you as staff of a team before your dashboard can show it.",
+                "Msimamizi wa ligi anahitaji kukuongeza kama mfanyakazi wa timu kabla dashibodi yako haijaonyesha timu.",
+              )}
         </p>
       </SectionCard>
     );
   }
 
   const heading = (
-    <DashboardHeading kicker={`Team manager · ${season?.name ?? ""}`} title={team?.name ?? "My team"}>
+    <DashboardHeading kicker={`${t("Team manager", "Meneja wa timu")} · ${season?.name ?? ""}`} title={team?.name ?? t("My team", "Timu yangu")}>
       {teams.length > 1 && (
         <div className="mt-3 max-w-xs">
           <SelectField label="Team" value={teamId} onChange={setTeamId} options={teams.map((x) => ({ value: x.id, label: x.name }))} />
@@ -173,7 +178,7 @@ export default function ManagerDashboard() {
   );
 
   if (state === "error") return <>{heading}<StatusMessage msg={{ kind: "error", text: `Could not load your team: ${error}` }} /></>;
-  if (state === "loading" || !data || !team) return <>{heading}<p role="status" className="text-steel">Loading your team…</p></>;
+  if (state === "loading" || !data || !team) return <>{heading}<p role="status" className="text-steel">{t("Loading your team…", "Inapakia timu yako…")}</p></>;
 
   const record = teamRecord(data.results, team.id);
   const teamGames: TeamGame[] = data.games.map((g) => ({
@@ -209,13 +214,13 @@ export default function ManagerDashboard() {
       {heading}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Figure label="Record" value={`${record.wins}–${record.losses}`} note={record.ties ? `${record.ties} tied` : "Official games"} />
-        <Figure label="Roster" value={data.roster.length} note="players this season" />
-        <Figure label="Players to verify" value={toVerify.length} note={`missing a check on ${CORE_VERIFY_FIELDS.length} key details`} />
-        <Figure label="Box scores awaiting" value={awaiting} note="not yet Official" />
+        <Figure tone="light" label="Record" value={`${record.wins}–${record.losses}`} note={record.ties ? `${record.ties} tied` : "Official games"} />
+        <Figure tone="light" label="Roster" value={data.roster.length} note="players this season" />
+        <Figure tone="light" label="Players to verify" value={toVerify.length} note={`missing a check on ${CORE_VERIFY_FIELDS.length} key details`} />
+        <Figure tone="light" label="Box scores awaiting" value={awaiting} note="not yet Official" />
       </div>
 
-      <SectionCard title="To do">
+      <SectionCard title={t("To do", "Ya kufanya")}>
         {todos.length === 0 ? (
           <p className="flex items-center gap-2 text-sm">
             <Check done /> Nothing waiting. Every played game has an entry and every player is verified.
@@ -239,7 +244,7 @@ export default function ManagerDashboard() {
       </SectionCard>
 
       <div id="insights" className="grid scroll-mt-24 gap-4 md:grid-cols-2">
-        <SectionCard title="Points per game">
+        <SectionCard tone="light" title={t("Points per game", "Pointi kwa kila mechi")}>
           {scoring.length === 0 ? (
             <Empty>Shown after your first Official game. Only players with a public or listed profile appear.</Empty>
           ) : (
@@ -247,7 +252,7 @@ export default function ManagerDashboard() {
           )}
         </SectionCard>
 
-        <SectionCard id="games" title="Box score status">
+        <SectionCard id="games" title={t("Box score status", "Hali ya karatasi za alama")}>
           {pastOrEntered.length === 0 ? (
             <Empty>No games played yet this season.</Empty>
           ) : (
@@ -269,7 +274,7 @@ export default function ManagerDashboard() {
         </SectionCard>
       </div>
 
-      <SectionCard title="Roster progress">
+      <SectionCard tone="light" title={t("Roster progress", "Maendeleo ya kikosi")}>
         {rows.length === 0 ? (
           <Empty>
             No players on this season&apos;s roster yet.{" "}
@@ -294,7 +299,7 @@ export default function ManagerDashboard() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.athlete_id}>
-                    <td className={`${tdClass} font-display text-lg font-extrabold text-ball`}>{r.jersey_number ?? "–"}</td>
+                    <td className={`${tdClass} font-display text-lg font-extrabold text-heading`}>{r.jersey_number ?? "–"}</td>
                     <td className={`${tdClass} break-words`}>{r.athlete?.full_name ?? "Hidden player"}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{r.stat?.games ?? 0}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{r.stat ? Number(r.stat.ppg).toFixed(1) : "–"}</td>

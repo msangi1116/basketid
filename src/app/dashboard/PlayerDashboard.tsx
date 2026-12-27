@@ -27,6 +27,7 @@ import {
   type GameLine,
   type PerGame,
 } from "@/lib/dashboard";
+import { useT } from "@/components/T";
 import { Check, DashboardHeading, Empty, Figure, tableClass, tdClass, thClass } from "./parts";
 
 // Read-only. Every query is the player's own data; the database rules decide what comes back.
@@ -117,7 +118,36 @@ async function loadTeam(athleteId: string, seasonId: string | null) {
   return { onRoster: true, team: { name, avg: teamAverage(mates) } };
 }
 
+// Kiswahili for the texts that come from the library files
+const CHECKLIST_SW: Record<string, string> = {
+  "Add a profile photo": "Weka picha ya wasifu",
+  "Add your date of birth (kept private)": "Weka tarehe yako ya kuzaliwa (inabaki siri)",
+  "Add your position and height": "Weka nafasi na urefu wako",
+  "Write a short About me": "Andika maelezo mafupi kukuhusu",
+  "Add a highlight video link": "Weka kiungo cha video za vivutio",
+  "Join a team roster (ask your team manager)": "Jiunge na kikosi cha timu (muombe meneja wa timu)",
+  "Get details verified by your team or a coach": "Thibitisha taarifa kupitia timu yako au kocha",
+  "Make your profile public": "Fanya wasifu wako uwe wa umma",
+};
+const FIELD_SW: Record<string, string> = {
+  "Playing style": "Mtindo wa kucheza",
+  Height: "Urefu",
+  Wingspan: "Upana wa mikono",
+  Weight: "Uzito",
+  "Former clubs": "Vilabu vya awali",
+  Leagues: "Ligi",
+  Availability: "Upatikanaji",
+  "About me": "Kunihusu",
+};
+const RECON_SW: Record<string, string> = {
+  Pending: "Inasubiri",
+  Reconciled: "Imelinganishwa",
+  Disputed: "Ina mgogoro",
+  Official: "Rasmi",
+};
+
 export default function PlayerDashboard() {
+  const t = useT();
   const [data, setData] = useState<Data | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "no-profile" | "error">("loading");
   const [error, setError] = useState("");
@@ -165,13 +195,13 @@ export default function PlayerDashboard() {
     })();
   }, []);
 
-  if (state === "loading") return <p role="status" className="text-steel">Loading your dashboard…</p>;
-  if (state === "error") return <StatusMessage msg={{ kind: "error", text: `Could not load your dashboard: ${error}` }} />;
+  if (state === "loading") return <p role="status" className="text-steel">{t("Loading your dashboard…", "Inapakia dashibodi yako…")}</p>;
+  if (state === "error") return <StatusMessage msg={{ kind: "error", text: `${t("Could not load your dashboard", "Imeshindwa kupakia dashibodi yako")}: ${error}` }} />;
   if (state === "no-profile" || !data) {
     return (
-      <SectionCard title="Start your profile">
-        <p className="mb-4 text-steel">Your dashboard fills in once you have saved your player profile.</p>
-        <Button href="/profile">Create my profile</Button>
+      <SectionCard title={t("Start your profile", "Anza wasifu wako")}>
+        <p className="mb-4 text-steel">{t("Your dashboard fills in once you have saved your player profile.", "Dashibodi yako hujazwa ukishahifadhi wasifu wako wa mchezaji.")}</p>
+        <Button href="/profile">{t("Create my profile", "Fungua wasifu wangu")}</Button>
       </SectionCard>
     );
   }
@@ -180,7 +210,7 @@ export default function PlayerDashboard() {
   const values = { ...athlete, date_of_birth: data.hasDob ? "set" : null };
   const done = completeness(values);
   const mix = trustMix(values, data.labelOf);
-  const mixTotal = mix.player_provided + mix.team_verified + mix.game_derived;
+  const mixTotal = mix.player_provided + mix.team_verified + mix.coach_verified + mix.game_derived;
   const official = chronological(officialOnly(games));
   const newestSeason = official.at(-1)?.seasonId;
   const seasonGames = official.filter((g) => g.seasonId === newestSeason);
@@ -191,43 +221,43 @@ export default function PlayerDashboard() {
     values,
     isPublic: athlete.public_profile,
     highlights: data.highlights,
-    teamVerifiedFields: mix.team_verified + mix.game_derived,
+    teamVerifiedFields: mix.team_verified + mix.coach_verified + mix.game_derived,
     onRoster: data.onRoster,
   });
   const recent = [...games].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
 
   return (
     <>
-      <DashboardHeading kicker="Player dashboard" title={athlete.full_name}>
+      <DashboardHeading kicker={t("Player dashboard", "Dashibodi ya mchezaji")} title={athlete.full_name}>
         {athlete.public_profile && athlete.profile_code ? (
           <p>
-            Your profile is public.{" "}
+            {t("Your profile is public.", "Wasifu wako ni wa umma.")}{" "}
             <Link href={`/p/${encodeURIComponent(athlete.profile_code)}`} className="font-semibold text-circuit-soft underline underline-offset-4">
-              See what scouts see
+              {t("See what scouts see", "Ona wanachokiona skauti")}
             </Link>
           </p>
         ) : (
-          <p>Your profile is private. Scouts can&apos;t see it yet.</p>
+          <p>{t("Your profile is private. Scouts can't see it yet.", "Wasifu wako ni siri. Skauti bado hawawezi kuuona.")}</p>
         )}
       </DashboardHeading>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <SectionCard title="Profile">
+        <SectionCard title={t("Profile", "Wasifu")}>
           <div className="flex items-center gap-4">
             <Ring percent={done.percent} />
             <div className="flex flex-col gap-1 text-sm">
               <p className="font-semibold">
-                {done.filled} of {done.total} fields filled
+                {done.filled} {t("of", "kati ya")} {done.total} {t("fields filled", "sehemu zimejazwa")}
               </p>
-              {done.missing.length > 0 && <p className="text-steel">Next: {done.missing.slice(0, 3).join(", ")}</p>}
+              {done.missing.length > 0 && <p className="text-steel">{t("Next", "Inayofuata")}: {done.missing.slice(0, 3).map((m) => t(m, FIELD_SW[m] ?? m)).join(", ")}</p>}
               <Link href="/profile" className="mt-1 font-semibold text-circuit-soft underline underline-offset-4">
-                Edit my profile
+                {t("Edit my profile", "Hariri wasifu wangu")}
               </Link>
             </div>
           </div>
         </SectionCard>
 
-        <SectionCard title="Per game" className="flex flex-col">
+        <SectionCard tone="light" title={t("Per game", "Kwa kila mechi")} className="flex flex-col">
           <div className="grid grid-cols-3 gap-2">
             <Figure label="PPG" value={avg.ppg.toFixed(1)} />
             <Figure label="RPG" value={avg.rpg.toFixed(1)} />
@@ -235,18 +265,23 @@ export default function PlayerDashboard() {
           </div>
           <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-steel">
             <ProvenanceChip kind="game_derived" />
-            {avg.games === 0 ? "No Official games yet." : `Career, from ${avg.games} Official ${avg.games === 1 ? "game" : "games"}.`}
+            {avg.games === 0
+              ? t("No Official games yet.", "Bado hakuna mechi Rasmi.")
+              : t(
+                  `Career, from ${avg.games} Official ${avg.games === 1 ? "game" : "games"}.`,
+                  `Kwa kipindi chote, kutoka mechi ${avg.games} Rasmi.`,
+                )}
           </p>
         </SectionCard>
       </div>
 
-      <SectionCard id="stats" title="Stats and progress">
+      <SectionCard tone="light" id="stats" title={t("Stats and progress", "Takwimu na maendeleo")}>
         {official.length === 0 ? (
-          <Empty>Charts appear after your first Official game. A game becomes Official when both teams&apos; box scores match and the league confirms it.</Empty>
+          <Empty>{t("Charts appear after your first Official game. A game becomes Official when both teams' box scores match and the league confirms it.", "Michoro huonekana baada ya mechi yako ya kwanza Rasmi. Mechi inakuwa Rasmi pale alama za timu zote mbili zinapolingana na ligi kuthibitisha.")}</Empty>
         ) : (
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <h3 className="font-semibold">Points in each game</h3>
+              <h3 className="font-semibold">{t("Points in each game", "Pointi katika kila mechi")}</h3>
               <LineChart
                 title="Points scored in each Official game, oldest to newest"
                 unit="points"
@@ -257,7 +292,7 @@ export default function PlayerDashboard() {
 
             <div className="grid gap-6 md:grid-cols-2">
               <div className="flex flex-col gap-2">
-                <h3 className="font-semibold">You against your team</h3>
+                <h3 className="font-semibold">{t("You against your team", "Wewe dhidi ya timu yako")}</h3>
                 {team?.avg ? (
                   <>
                     <Radar axes={radarAxes(seasonAvg, team.avg)} mainName="You" compareName={`${team.name} average`} />
@@ -266,12 +301,14 @@ export default function PlayerDashboard() {
                     </p>
                   </>
                 ) : (
-                  <Empty>Shown once teammates on your current team have Official games.</Empty>
+                  <Empty>{t("Shown once teammates on your current team have Official games.", "Huonekana wachezaji wenzako wa timu yako ya sasa wakishakuwa na mechi Rasmi.")}</Empty>
                 )}
               </div>
               <div className="flex flex-col gap-2">
                 <h3 className="font-semibold">
-                  {split ? `First ${split.size} against last ${split.size} games` : "Improvement"}
+                  {split
+                    ? t(`First ${split.size} against last ${split.size} games`, `Mechi ${split.size} za kwanza dhidi ya ${split.size} za mwisho`)
+                    : t("Improvement", "Maendeleo")}
                 </h3>
                 {split ? (
                   <PairedBars
@@ -284,7 +321,7 @@ export default function PlayerDashboard() {
                     ]}
                   />
                 ) : (
-                  <Empty>Needs at least two Official games.</Empty>
+                  <Empty>{t("Needs at least two Official games.", "Inahitaji angalau mechi mbili Rasmi.")}</Empty>
                 )}
               </div>
             </div>
@@ -292,21 +329,21 @@ export default function PlayerDashboard() {
         )}
       </SectionCard>
 
-      <SectionCard id="games" title="Recent games">
+      <SectionCard tone="light" id="games" title={t("Recent games", "Mechi za hivi karibuni")}>
         {recent.length === 0 ? (
-          <Empty>No games yet. Your team manager enters each game&apos;s box score.</Empty>
+          <Empty>{t("No games yet. Your team manager enters each game's box score.", "Bado hakuna mechi. Meneja wa timu yako huweka alama za kila mechi.")}</Empty>
         ) : (
           <div className="-mx-4 overflow-x-auto px-4">
             <table className={tableClass}>
-              <caption className="sr-only">Your most recent games, newest first</caption>
+              <caption className="sr-only">{t("Your most recent games, newest first", "Mechi zako za hivi karibuni, mpya zaidi kwanza")}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={thClass}>Date</th>
-                  <th scope="col" className={thClass}>Opponent</th>
+                  <th scope="col" className={thClass}>{t("Date", "Tarehe")}</th>
+                  <th scope="col" className={thClass}>{t("Opponent", "Mpinzani")}</th>
                   <th scope="col" className={`${thClass} text-right`}>PTS</th>
                   <th scope="col" className={`${thClass} text-right`}>REB</th>
                   <th scope="col" className={`${thClass} text-right`}>AST</th>
-                  <th scope="col" className={thClass}>Source</th>
+                  <th scope="col" className={thClass}>{t("Source", "Chanzo")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -320,7 +357,7 @@ export default function PlayerDashboard() {
                     <td className={tdClass}>
                       <span className="flex flex-wrap items-center gap-1">
                         <ProvenanceChip kind={gameProvenance(g.state)} />
-                        {g.state !== "official" && <span className="text-xs text-steel">{RECON_LABELS[g.state]}</span>}
+                        {g.state !== "official" && <span className="text-xs text-steel">{t(RECON_LABELS[g.state], RECON_SW[RECON_LABELS[g.state]] ?? RECON_LABELS[g.state])}</span>}
                       </span>
                     </td>
                   </tr>
@@ -332,7 +369,7 @@ export default function PlayerDashboard() {
       </SectionCard>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <SectionCard title="Profile checklist">
+        <SectionCard title={t("Profile checklist", "Orodha ya wasifu")}>
           <ul className="flex flex-col gap-1">
             {checklist.map((item) => (
               <li key={item.label}>
@@ -341,28 +378,29 @@ export default function PlayerDashboard() {
                   className="flex min-h-12 items-center gap-3 rounded-lg px-2 text-sm hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-circuit"
                 >
                   <Check done={item.done} />
-                  <span className={item.done ? "text-steel line-through" : "font-semibold"}>{item.label}</span>
-                  <span className="sr-only">{item.done ? "(done)" : "(to do)"}</span>
+                  <span className={item.done ? "text-steel line-through" : "font-semibold"}>{t(item.label, CHECKLIST_SW[item.label] ?? item.label)}</span>
+                  <span className="sr-only">{item.done ? t("(done)", "(imekamilika)") : t("(to do)", "(bado)")}</span>
                 </Link>
               </li>
             ))}
           </ul>
         </SectionCard>
 
-        <SectionCard id="trust" title="Trust labels">
+        <SectionCard id="trust" title={t("Trust labels", "Lebo za uaminifu")}>
           {mixTotal === 0 ? (
-            <Empty>Fill in your details on My profile to see how they are labelled.</Empty>
+            <Empty>{t("Fill in your details on My profile to see how they are labelled.", "Jaza taarifa zako kwenye Wasifu wangu ili uone zilivyowekewa lebo.")}</Empty>
           ) : (
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-steel">How your {mixTotal} filled-in identity and body details are labelled.</p>
+              <p className="text-sm text-steel">{t(`How your ${mixTotal} filled-in identity and body details are labelled.`, `Jinsi taarifa zako ${mixTotal} za utambulisho na mwili ulizojaza zilivyowekewa lebo.`)}</p>
               {/* One bar, three parts, each also listed with its number below */}
               <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
                 {mix.game_derived > 0 && <span className="bg-ball" style={{ flex: mix.game_derived }} />}
                 {mix.team_verified > 0 && <span className="bg-circuit" style={{ flex: mix.team_verified }} />}
+                {mix.coach_verified > 0 && <span className="bg-circuit/50" style={{ flex: mix.coach_verified }} />}
                 {mix.player_provided > 0 && <span className="bg-player-line" style={{ flex: mix.player_provided }} />}
               </div>
               <ul className="flex flex-col gap-2 text-sm">
-                {(["team_verified", "game_derived", "player_provided"] as const).map((k) => (
+                {(["team_verified", "coach_verified", "game_derived", "player_provided"] as const).map((k) => (
                   <li key={k} className="flex items-center justify-between gap-2">
                     <ProvenanceChip kind={k} />
                     <span className="tabular-nums">{mix[k]}</span>
@@ -370,7 +408,7 @@ export default function PlayerDashboard() {
                 ))}
               </ul>
               {mix.player_provided > 0 && (
-                <p className="text-sm text-steel">Ask your team manager to check your details so scouts see them as Team-Verified.</p>
+                <p className="text-sm text-steel">{t("Ask your team manager, or a coach you choose on My profile, to check your details so scouts see them as verified.", "Muombe meneja wa timu yako, au kocha unayemchagua kwenye Wasifu wangu, akague taarifa zako ili skauti wazione kama zimethibitishwa.")}</p>
               )}
             </div>
           )}

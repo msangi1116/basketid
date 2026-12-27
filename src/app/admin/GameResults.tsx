@@ -141,7 +141,7 @@ export default function GameResults({
                   <p className="text-sm text-steel">{formatGameDate(g.game_date)}</p>
                   <p
                     className={`mt-1 text-sm font-semibold ${
-                      state === "disputed" ? "text-ball-soft" : state === "official" ? "text-[#8EF0BE]" : "text-circuit-soft"
+                      state === "disputed" ? "text-ball-soft" : state === "official" ? "text-ok" : "text-circuit-soft"
                     }`}
                   >
                     {STATE_LABELS[state]}

@@ -1,6 +1,6 @@
 // Small building blocks shared by the three dashboards
 
-export function DashboardHeading({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
+export function DashboardHeading({ kicker, title, children }: { kicker: React.ReactNode; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-sm font-semibold uppercase tracking-wider text-circuit-soft">{kicker}</p>
@@ -10,12 +10,15 @@ export function DashboardHeading({ kicker, title, children }: { kicker: string; 
   );
 }
 
-// A big number with a label, like StatTile but smaller, for rows of three or four
-export function Figure({ label, value, note }: { label: string; value: string | number; note?: string }) {
+// A big number with a label, like StatTile but smaller, for rows of three or four.
+// tone "light": its own off-white card (the stat tiles at the top of a dashboard). Without it, the tile
+// takes its colours from the card it sits in. The short gold bar under the number is decoration only.
+export function Figure({ label, value, note, tone }: { label: string; value: string | number; note?: string; tone?: "light" }) {
   return (
-    <div className="flex flex-col gap-1 rounded-xl bg-raised p-4">
+    <div className={`flex flex-col gap-1 rounded-xl p-4 ${tone === "light" ? "surface-light border border-line bg-surface" : "bg-raised"}`}>
       <span className="text-sm text-steel">{label}</span>
-      <span className="font-display text-[36px] font-extrabold leading-none tabular-nums">{value}</span>
+      <span className="font-display text-[36px] font-extrabold leading-none tabular-nums text-chalk">{value}</span>
+      <span aria-hidden className="block h-1 w-8 rounded-full bg-accent" />
       {note && <span className="text-xs text-steel">{note}</span>}
     </div>
   );

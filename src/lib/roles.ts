@@ -7,6 +7,13 @@ export const ROLE_LABELS: Record<string, string> = {
 
 export const roleLabel = (role: string) => ROLE_LABELS[role] ?? role;
 
+// The same names in Kiswahili
+export const ROLE_LABELS_SW: Record<string, string> = {
+  player: "Mchezaji",
+  team_manager: "Meneja wa Timu",
+  league_admin: "Msimamizi wa Ligi",
+};
+
 // Where people land after signing in: one dashboard that shows the right version for their role
 export const HOME_FOR_ROLE: Record<string, string> = {
   player: "/dashboard",
@@ -22,37 +29,42 @@ export const isRole = (role: string | null | undefined): role is keyof typeof RO
 // `href` may contain "{code}", the player's profile code. Such an item needs a public profile,
 // otherwise the public page would not open; `fallback` is used instead.
 // `soon` marks an item whose page is not built yet: it is shown, but not as a link.
-export type SidebarItem = { label: string; href: string; fallback?: string; soon?: boolean };
+export type SidebarItem = { label: string; sw?: string; href: string; fallback?: string; soon?: boolean };
 
 export const SIDEBAR_ITEMS: Record<string, SidebarItem[]> = {
   player: [
-    { label: "Dashboard", href: "/dashboard" },
-    { label: "My profile", href: "/profile" },
-    { label: "Stats and progress", href: "/dashboard#stats" },
-    { label: "Games", href: "/dashboard#games" },
-    { label: "Verification", href: "/dashboard#trust" },
-    { label: "My athlete card", href: "/p/{code}/card", fallback: "/profile#visibility" },
-    { label: "Public profile link", href: "/p/{code}", fallback: "/profile#visibility" },
-    { label: "Settings", href: "/settings" },
+    { label: "Dashboard", sw: "Dashibodi", href: "/dashboard" },
+    { label: "My profile", sw: "Wasifu wangu", href: "/profile" },
+    { label: "Stats and progress", sw: "Takwimu na maendeleo", href: "/dashboard#stats" },
+    { label: "Games", sw: "Mechi", href: "/dashboard#games" },
+    { label: "Verification", sw: "Uthibitisho", href: "/profile#verification" },
+    { label: "My profile PDF", sw: "PDF ya wasifu wangu", href: "/profile/pdf" },
+    { label: "My athlete card", sw: "Kadi yangu ya mchezaji", href: "/p/{code}/card", fallback: "/profile#visibility" },
+    { label: "Public profile link", sw: "Kiungo cha wasifu wa umma", href: "/p/{code}", fallback: "/profile#visibility" },
+    { label: "News and opportunities", sw: "Habari na fursa", href: "/board" },
+    { label: "Settings", sw: "Mipangilio", href: "/settings" },
   ],
   team_manager: [
-    { label: "Dashboard", href: "/dashboard" },
-    { label: "Roster", href: "/team#roster" },
-    { label: "Verification queue", href: "/team#verify" },
-    { label: "Upload box score PDF", href: "/team/box-scores/upload" },
-    { label: "Enter box score by hand", href: "/team#box-scores" },
-    { label: "Games and results", href: "/dashboard#games" },
-    { label: "Team insights", href: "/dashboard#insights" },
+    { label: "Dashboard", sw: "Dashibodi", href: "/dashboard" },
+    { label: "Roster", sw: "Kikosi", href: "/team#roster" },
+    { label: "Verification requests", sw: "Maombi ya uthibitisho", href: "/team#requests" },
+    { label: "Verification queue", sw: "Foleni ya uthibitisho", href: "/team#verify" },
+    { label: "Upload box score PDF", sw: "Pakia PDF ya alama", href: "/team/box-scores/upload" },
+    { label: "Enter box score by hand", sw: "Weka alama kwa mkono", href: "/team#box-scores" },
+    { label: "Games and results", sw: "Mechi na matokeo", href: "/dashboard#games" },
+    { label: "Team insights", sw: "Uchambuzi wa timu", href: "/dashboard#insights" },
+    { label: "Post to the board", sw: "Chapisha kwenye ubao", href: "/board/manage" },
   ],
   league_admin: [
-    { label: "Dashboard", href: "/dashboard" },
-    { label: "Game results", href: "/admin#game-results" },
-    { label: "Box score uploads", href: "/admin/box-scores", soon: true },
-    { label: "Users and roles", href: "/admin#managers" },
-    { label: "Leagues and teams", href: "/admin#seasons" },
-    { label: "Verification", href: "/team#verify" },
-    { label: "Audit log", href: "/admin/audit" },
-    { label: "Settings", href: "/settings" },
+    { label: "Dashboard", sw: "Dashibodi", href: "/dashboard" },
+    { label: "Game results", sw: "Matokeo ya mechi", href: "/admin#game-results" },
+    { label: "Users and roles", sw: "Watumiaji na nafasi", href: "/admin#managers" },
+    { label: "Leagues and teams", sw: "Ligi na timu", href: "/admin#seasons" },
+    { label: "Verification requests", sw: "Maombi ya uthibitisho", href: "/team#requests" },
+    { label: "Verification", sw: "Uthibitisho", href: "/team#verify" },
+    { label: "Board: post and review", sw: "Ubao: chapisha na kagua", href: "/board/manage" },
+    { label: "Audit log", sw: "Kumbukumbu za ukaguzi", href: "/admin/audit" },
+    { label: "Settings", sw: "Mipangilio", href: "/settings" },
   ],
 };
 
