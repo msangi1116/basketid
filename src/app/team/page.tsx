@@ -10,9 +10,11 @@ import SelectField from "@/components/SelectField";
 import Button from "@/components/Button";
 import PhotoUploader from "@/components/PhotoUploader";
 import { fetchDateOfBirth } from "@/lib/athlete-dob";
-import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
+import ProvenanceChip, { PROVENANCE_KINDS, type ProvenanceKind } from "@/components/ProvenanceChip";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import BoxScores from "./BoxScores";
+import VerificationRequests from "./VerificationRequests";
+import { addRosterEntry, createRosterPlayer, fullNameSchema, jerseySchema } from "@/lib/roster";
 
 // This page only hides team tools from the screen.
 // The database security rules decide what a user may really read and write.
@@ -26,7 +28,6 @@ const POSITION_NAMES: Record<string, string> = {
   C: "Center",
 };
 const HAND_LABELS: Record<string, string> = { right: "Right", left: "Left", both: "Both" };
-const PROVENANCE_KINDS: ProvenanceKind[] = ["player_provided", "team_verified", "game_derived"];
 
 // Fields a team manager can confirm, in display order
 const VERIFY_FIELDS = [
@@ -63,11 +64,7 @@ type VerifyAthlete = Record<VerifyField, string | number | null> & {
 
 // ---------- validation ----------
 
-const jersey = z
-  .number("Jersey number must be a number")
-  .int("Jersey number must be a whole number")
-  .min(0, "Jersey number must be between 0 and 99")
-  .max(99, "Jersey number must be between 0 and 99");
+const jersey = jerseySchema;
 
 const codeSchema = z
   .string()
@@ -76,7 +73,7 @@ const codeSchema = z
   .regex(/^[A-Za-z0-9_-]+$/, "A profile code only has letters, numbers, - and _");
 
 const newPlayerSchema = z.object({
-  full_name: z.string().min(1, "Full name is required").max(100, "Full name can be at most 100 characters"),
+  full_name: fullNameSchema,
   playing_position: z.enum(POSITIONS).nullable(),
   region: z.string().max(100, "Region can be at most 100 characters").nullable(),
   date_of_birth: z.iso
@@ -289,19 +286,8 @@ export default function TeamPage() {
   const jerseyTaken = (n: number) =>
     `Jersey number ${n} is already taken on this team for this season. Choose another number.`;
 
-  // A roster insert, with the database's duplicate error turned into plain words
-  async function addToRoster(athleteId: string, jerseyNumber: number) {
-    const { error } = await supabase.from("roster_entry").insert({
-      team_id: teamId,
-      season_id: seasonId,
-      athlete_id: athleteId,
-      jersey_number: jerseyNumber,
-    });
-    if (error?.code === "23505") {
-      return "This player or jersey number is already on this team's roster for this season.";
-    }
-    return error?.message ?? null;
-  }
+  // A roster insert, with the database's duplicate error turned into plain words (shared with the box score screen)
+  const addToRoster = (athleteId: string, jerseyNumber: number) => addRosterEntry(supabase, { teamId, seasonId, athleteId, jerseyNumber });
 
   async function findPlayer(e: React.FormEvent) {
     e.preventDefault();
@@ -362,39 +348,11 @@ export default function TeamPage() {
       return setNewMsg({ kind: "error", text: jerseyTaken(jersey_number) });
     }
 
+    // The same function the box score review screen uses for "Add to roster"
     const ok = await run("new", setNewMsg, async () => {
-      // The id is made here so the roster entry can be added straight after,
-      // even before the database lets this manager read the new athlete back.
-      if (typeof crypto?.randomUUID !== "function") {
-        return "This browser can't create a new player here. Open the site over https and try again.";
-      }
-      const athleteId = crypto.randomUUID();
-
-      const { error: athleteError } = await supabase.from("athlete").insert({
-        id: athleteId,
-        ...facts,
-        user_id: null,
-        created_by: userId,
-        public_profile: false,
-      });
-      if (athleteError) return athleteError.message;
-
-      const rosterError = await addToRoster(athleteId, jersey_number);
-      if (rosterError) return `The player was created but not added to the roster: ${rosterError}`;
-
-      // Now on this team's roster, so the team may label these details as verified
-      const rows = Object.entries(facts)
-        .filter(([, v]) => v !== null && v !== "")
-        .map(([field]) => ({
-          table_name: "athlete",
-          record_id: athleteId,
-          field_name: field,
-          provenance: "team_verified",
-          set_by: userId,
-        }));
-      const { error: provError } = await supabase.from("field_provenance").insert(rows);
-      if (provError) return `The player was added, but their details were not labelled Team-Verified: ${provError.message}`;
-      return null;
+      const result = await createRosterPlayer(supabase, { teamId, seasonId, userId, facts, jerseyNumber: jersey_number });
+      if (!result.ok) return result.error;
+      return result.warning ?? null;
     });
     if (ok) setNewPlayer(emptyNewPlayer);
   }
@@ -485,6 +443,9 @@ export default function TeamPage() {
       </div>
 
       {setupError && <StatusMessage msg={{ kind: "error", text: `Could not load everything: ${setupError}` }} />}
+
+      {/* Requests from players who chose this person to check their details */}
+      <VerificationRequests userId={userId} teamIds={teams.map((t) => t.id)} />
 
       {teams.length === 0 ? (
         <SectionCard title="No team yet">

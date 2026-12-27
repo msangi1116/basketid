@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ProvenanceKind } from "@/components/ProvenanceChip";
+import { PROVENANCE_KINDS, type ProvenanceKind } from "@/components/ProvenanceChip";
 
 // What anonymous visitors may see of an athlete. Never add date_of_birth, phone or address here.
 export const PUBLIC_COLUMNS =
@@ -57,8 +57,6 @@ export function feetInches(cm: number) {
   const totalInches = Math.round(cm / 2.54);
   return `${Math.floor(totalInches / 12)}'${totalInches % 12}"`;
 }
-
-const PROVENANCE_KINDS: ProvenanceKind[] = ["player_provided", "team_verified", "game_derived"];
 
 // Anything missing or unexpected is shown as Player-Provided, never as a stronger label
 export function toKind(value: string | null | undefined): ProvenanceKind {

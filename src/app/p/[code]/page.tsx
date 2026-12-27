@@ -31,6 +31,7 @@ const AVAILABILITY_LABELS: Record<string, string> = {
 const LEGEND: [ProvenanceKind, string][] = [
   ["player_provided", "The player entered this themselves."],
   ["team_verified", "The player's team has checked and confirmed it."],
+  ["coach_verified", "A coach or league official the player chose has checked it."],
   ["game_derived", "Worked out from official game records."],
 ];
 
@@ -451,7 +452,7 @@ async function PublicProfile({
                 {g.result && (
                   <span
                     className={`shrink-0 rounded-lg border px-2 py-1 font-display text-lg font-extrabold ${
-                      g.result.letter === "W" ? "border-[#6EE7A8] text-[#8EF0BE]" : g.result.letter === "L" ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-outline text-chalk"
+                      g.result.letter === "W" ? "border-ok-line text-ok" : g.result.letter === "L" ? "border-bad-line text-bad" : "border-outline text-chalk"
                     }`}
                   >
                     <span className="sr-only">{g.result.word}, </span>
