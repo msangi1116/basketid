@@ -1,24 +1,132 @@
 @import "tailwindcss";
 
-/* BasketID "Tanzania Night" palette - see DESIGN.md.
-   The token names are kept from the first palette: "ball" is the primary accent (gold),
-   "circuit" the secondary accent (orange). All text pairs meet WCAG AA. */
-@theme inline {
-  --color-court: #07140F;        /* page background: deep forest night */
-  --color-surface: #0D2119;      /* cards */
-  --color-raised: #14301F;       /* tiles, selected cards */
-  --color-line: #2E4D41;         /* card borders: muted green-grey */
-  --color-outline: #62877A;      /* input borders (4.2:1 on cards) */
-  --color-chalk: #F4F1E8;        /* main text: off-white */
-  --color-steel: #B5C5BC;        /* secondary text (7.9:1 on tiles) */
+/* BasketID "Electric Court" palette - see DESIGN.md.
+   A midnight court (deep navy) with the gold and orange accents of the first palette and a new lime
+   "pulse" accent, plus a pitch green used only for the court artwork. The token names are kept from the
+   first palette: "ball" is the primary accent (gold), "circuit" the secondary accent (orange).
+   All text pairs meet WCAG AA (measured values are in DESIGN.md).
+   Colours are a plain @theme (not inline) so utilities read the variables, which lets
+   .surface-light below swap them inside light cards. "static" makes Tailwind output every variable,
+   including the light ones only .surface-light uses. */
+@theme static {
+  --color-court: #06121F;        /* page background: midnight court */
+  --color-surface: #0C2236;      /* cards */
+  --color-raised: #133251;       /* tiles, selected cards */
+  --color-line: #2B4C69;         /* card borders: muted blue-grey */
+  --color-outline: #7597B3;      /* input borders (5.3:1 on cards) */
+  --color-chalk: #F6F8F2;        /* main text: off-white */
+  --color-steel: #BCCBD8;        /* secondary text (7.9:1 on tiles) */
   --color-ball: #FFC72C;         /* primary accent, gold: main buttons, headings, Game-Derived */
   --color-ball-soft: #FFD866;    /* gold text on dark chips */
   --color-circuit: #FF8A3D;      /* secondary accent, orange: links, focus, Team-Verified */
   --color-circuit-soft: #FFB283; /* orange text and links on dark backgrounds */
-  --color-player: #CBD5CF;       /* Player-Provided chip text (neutral) */
-  --color-player-line: #93A99F;  /* Player-Provided chip border */
+  --color-pulse: #B8F44A;        /* third accent, lime: highlights, "live" dots, success sparkle */
+  --color-pitch: #0E6B45;        /* court green: artwork and gradients only */
+  --color-pitch-deep: #0A4F34;   /* darker court green: artwork and gradients only */
+  --color-player: #CFDAE3;       /* Player-Provided chip text (neutral) */
+  --color-player-line: #9DB1C2;  /* Player-Provided chip border */
+  --color-heading: #FFC72C;      /* section titles: gold on dark cards (ink on light ones) */
+  --color-ok: #8EF0BE;           /* success text on dark */
+  --color-ok-line: #6EE7A8;      /* success border on dark */
+  --color-bad: #FFA3A3;          /* error text on dark */
+  --color-bad-line: #FF8F8F;     /* error border on dark */
+  --color-accent: #FFC72C;       /* small decorative gold bar under big numbers (carries no meaning) */
+
+  /* Chart colours on dark cards */
+  --color-chart-main: #FFC72C;
+  --color-chart-compare: #7597B3;
+  --color-chart-grid: #2B4C69;
+  --color-chart-highlight: #FFC72C;
+
+  /* Light surfaces, used by .surface-light on some dashboard cards and by light mode. Measured contrast:
+     ink on paper 15.2:1, ink-soft on paper 6.2:1 (5.6:1 on paper-raised), burnt-text on paper 7.2:1,
+     pulse-ink on paper 6.2:1, chip texts on their tints 5.9-7.8:1, chip borders, focus ring and chart
+     marks 3.2-5.1:1. */
+  --color-paper: #F7F9F5;        /* light card background (off-white) */
+  --color-paper-raised: #E9EEEB; /* tiles inside a light card */
+  --color-paper-track: #DCE3E1;  /* empty part of bars, input wells */
+  --color-paper-line: #C5D0CF;   /* light card borders */
+  --color-ink: #0C2238;          /* main text on light: midnight */
+  --color-ink-soft: #456076;     /* secondary text on light: muted blue-grey */
+  --color-amber: #8F6200;        /* deep amber: Game-Derived chip border, chart highlight */
+  --color-amber-text: #6B4700;   /* Game-Derived chip text on light */
+  --color-burnt: #B3500C;        /* burnt orange: Team-Verified chip border, focus ring, bars */
+  --color-burnt-text: #8C3B06;   /* links and Team-Verified chip text on light */
+  --color-pulse-ink: #2F6A12;    /* deep lime: pulse on light */
+  --color-player-ink: #425A6E;   /* Player-Provided chip text on light */
+  --color-player-ink-line: #5F7487; /* Player-Provided chip border on light */
+  --color-chart-compare-light: #5F7487; /* comparison series on light (also dashed) */
+  --color-chart-grid-light: #D3DCDA;    /* chart grid lines on light */
+}
+
+@theme inline {
   --font-display: var(--font-barlow), "Arial Narrow", sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+/* A light card on the dark page. Everything inside uses the light variants of the same tokens, so
+   text, tables, chips, links, charts and focus rings switch together, and no component needs its own
+   colours. Gold text is never used here (it fails contrast on off-white). */
+.surface-light {
+  --color-surface: var(--color-paper);
+  --color-raised: var(--color-paper-raised);
+  --color-court: var(--color-paper-track);
+  --color-line: var(--color-paper-line);
+  --color-outline: var(--color-ink-soft);
+  --color-chalk: var(--color-ink);
+  --color-steel: var(--color-ink-soft);
+  --color-heading: var(--color-ink);
+  --color-ball: var(--color-amber);
+  --color-ball-soft: var(--color-amber-text);
+  --color-circuit: var(--color-burnt);
+  --color-circuit-soft: var(--color-burnt-text);
+  --color-pulse: var(--color-pulse-ink);
+  --color-player: var(--color-player-ink);
+  --color-player-line: var(--color-player-ink-line);
+  --color-chart-main: var(--color-ink);
+  --color-chart-compare: var(--color-chart-compare-light);
+  --color-chart-grid: var(--color-chart-grid-light);
+  --color-chart-highlight: var(--color-amber);
+  --color-ok: #14633A;
+  --color-ok-line: #1F8A55;
+  --color-bad: #A32020;
+  --color-bad-line: #C53030;
+  color: var(--color-ink);
+}
+
+/* Light mode. The person chooses it with the switch in the top bar (ThemeToggle), and the choice is
+   kept in the browser. It uses the same light colours as .surface-light, so the whole page switches
+   by changing the variables only; no component has its own colours. The page itself is a little
+   darker than the cards so that the cards still stand out. */
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-court: #E4EBEC;
+  --color-surface: var(--color-paper);
+  --color-raised: var(--color-paper-raised);
+  --color-line: var(--color-paper-line);
+  --color-outline: var(--color-ink-soft);
+  --color-chalk: var(--color-ink);
+  --color-steel: var(--color-ink-soft);
+  --color-heading: var(--color-ink);
+  --color-ball: var(--color-amber);
+  --color-ball-soft: var(--color-amber-text);
+  --color-circuit: var(--color-burnt);
+  --color-circuit-soft: var(--color-burnt-text);
+  --color-pulse: var(--color-pulse-ink);
+  --color-player: var(--color-player-ink);
+  --color-player-line: var(--color-player-ink-line);
+  --color-chart-main: var(--color-ink);
+  --color-chart-compare: var(--color-chart-compare-light);
+  --color-chart-grid: var(--color-chart-grid-light);
+  --color-chart-highlight: var(--color-amber);
+  --color-ok: #14633A;
+  --color-ok-line: #1F8A55;
+  --color-bad: #A32020;
+  --color-bad-line: #C53030;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -27,7 +135,22 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Subtle motion, CSS only. Without motion support (or with "reduce motion" on) everything simply shows. */
+/* Text selection in the brand colours (gold with dark text, 12:1) */
+::selection {
+  background: #FFC72C;
+  color: #06121F;
+}
+
+/* A slim scrollbar that fits the page, on browsers that support it */
+@supports (scrollbar-color: auto) {
+  html {
+    scrollbar-color: var(--color-outline) var(--color-court);
+    scrollbar-width: thin;
+  }
+}
+
+/* ---------- motion ----------
+   CSS only. Without motion support (or with "reduce motion" on) everything simply shows, still. */
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -39,6 +162,162 @@ body {
   }
 }
 
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes ball-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-34px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  72% {
+    transform: translateY(-9px);
+  }
+  82% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ball-shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.45;
+  }
+  45% {
+    transform: scaleX(0.6);
+    opacity: 0.2;
+  }
+  72% {
+    transform: scaleX(0.9);
+    opacity: 0.35;
+  }
+}
+
+/* The shot (2.6 s): the ball leaves the floor, arcs over, drops through the hoop, bounces and rolls back */
+@keyframes shot-x {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: linear;
+  }
+  40%,
+  60% {
+    transform: translateX(var(--shot-dx, 290px));
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes shot-y {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.15, 0.75, 0.3, 1);
+  }
+  27% {
+    transform: translateY(var(--shot-peak, -285px));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6);
+  }
+  40% {
+    transform: translateY(var(--shot-rim, -196px));
+    animation-timing-function: cubic-bezier(0.5, 0, 1, 1);
+  }
+  54% {
+    transform: translateY(0);
+    animation-timing-function: ease-out;
+  }
+  61% {
+    transform: translateY(-26px);
+    animation-timing-function: ease-in;
+  }
+  68%,
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes ball-rot {
+  to {
+    transform: rotate(560deg);
+  }
+}
+@keyframes net-swish {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  30% {
+    transform: scaleY(1.18) scaleX(0.94);
+  }
+  55% {
+    transform: scaleY(0.94);
+  }
+  75% {
+    transform: scaleY(1.06);
+  }
+}
+@keyframes pop-text {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(1);
+  }
+}
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-pulse) 55%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@keyframes shine {
+  from {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* On page load, for the hero */
   .rise {
@@ -46,6 +325,9 @@ body {
   }
   .rise-delay {
     animation-delay: 0.15s;
+  }
+  .rise-delay-2 {
+    animation-delay: 0.3s;
   }
 
   /* As a section scrolls into view (browsers without scroll-linked animation skip this) */
@@ -67,5 +349,103 @@ body {
   .lift:hover {
     transform: translateY(-3px);
     box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.7);
+  }
+
+  /* The player figure on a poster card leans in when the card is hovered or focused */
+  .poster-fig {
+    transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    transform-origin: 50% 100%;
+  }
+  .poster:hover .poster-fig,
+  .poster:focus-within .poster-fig {
+    transform: translateY(-10px) rotate(-3deg) scale(1.04);
+  }
+
+  .float-y {
+    animation: float-y 5s ease-in-out infinite;
+    transform-box: fill-box;
+  }
+  .float-y-slow {
+    animation: float-y 7s ease-in-out infinite;
+    animation-delay: -2s;
+  }
+  .ball-bob {
+    animation: ball-bob 2.6s ease-in-out infinite;
+  }
+  .ball-shadow {
+    animation: ball-shadow 2.6s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .spin-slow {
+    animation: spin-slow 24s linear infinite;
+  }
+  .pulse-dot {
+    animation: pulse-dot 1.8s ease-out infinite;
+  }
+  .marquee-track {
+    animation: marquee 38s linear infinite;
+  }
+  .marquee:hover .marquee-track {
+    animation-play-state: paused;
+  }
+
+  /* The shot, started by adding .shooting to the scene */
+  .shooting .ball-shot-x {
+    animation: shot-x 2.6s both;
+  }
+  .shooting .ball-shot-y {
+    animation: shot-y 2.6s both;
+  }
+  .shooting .ball-rot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ball-rot 1.1s linear both;
+  }
+  .shooting .net {
+    animation: net-swish 0.7s ease-out 1.02s both;
+    transform-origin: top center;
+  }
+  .shooting .swish-text {
+    animation: pop-text 1.5s ease-out 1s both;
+  }
+
+  /* A light sweep across a button or card, for the main call to action */
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .shine::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+    transform: translateX(-120%) skewX(-20deg);
+    animation: shine 3.2s ease-in-out 1.2s infinite;
+    pointer-events: none;
+  }
+
+  /* A card tilts toward the pointer (fine pointers only; no tilt on touch screens) */
+  @media (hover: hover) {
+    .tilt {
+      transition: transform 0.25s ease;
+    }
+    .tilt:hover {
+      transform: rotate(0deg) translateY(-4px) scale(1.01);
+    }
+  }
+}
+
+/* The ticker and the scroll bar must stay readable and still when motion is reduced */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .marquee {
+    overflow-x: auto;
+  }
+  .marquee-dup {
+    display: none;
   }
 }

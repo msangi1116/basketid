@@ -234,7 +234,7 @@ async function Directory({ searchParams }: { searchParams: SearchParams }) {
         </div>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 self-end rounded-xl border border-line px-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-circuit">
           <input type="checkbox" name="verified" value="1" defaultChecked={f.verified} className="size-5 accent-ball" />
-          <span className="text-sm font-semibold">Team-Verified details only</span>
+          <span className="text-sm font-semibold">Verified details only (team or coach)</span>
         </label>
         <div className="flex gap-2 self-end">
           <button

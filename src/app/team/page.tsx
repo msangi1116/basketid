@@ -10,9 +10,13 @@ import SelectField from "@/components/SelectField";
 import Button from "@/components/Button";
 import PhotoUploader from "@/components/PhotoUploader";
 import { fetchDateOfBirth } from "@/lib/athlete-dob";
-import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
+import ProvenanceChip, { PROVENANCE_KINDS, type ProvenanceKind } from "@/components/ProvenanceChip";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import BoxScores from "./BoxScores";
+import VerificationRequests from "./VerificationRequests";
+import { addRosterEntry, createRosterPlayer, fullNameSchema, jerseySchema } from "@/lib/roster";
+import { FIX14_FIELDS, hasFix14, loadRequestExtras } from "@/lib/verification";
+import { SECTION_TITLE, outsideKind } from "@/lib/external-stats";
 
 // This page only hides team tools from the screen.
 // The database security rules decide what a user may really read and write.
@@ -26,7 +30,6 @@ const POSITION_NAMES: Record<string, string> = {
   C: "Center",
 };
 const HAND_LABELS: Record<string, string> = { right: "Right", left: "Left", both: "Both" };
-const PROVENANCE_KINDS: ProvenanceKind[] = ["player_provided", "team_verified", "game_derived"];
 
 // Fields a team manager can confirm, in display order
 const VERIFY_FIELDS = [
@@ -38,6 +41,9 @@ const VERIFY_FIELDS = [
   ["weight_kg", "Weight"],
   ["dominant_hand", "Dominant hand"],
   ["region", "Region"],
+  // Fix 14. Read on their own (see loadVerify), shown only once fix 14 is installed
+  ["external_stats", SECTION_TITLE],
+  ["technical_evaluation", "Technical evaluation"],
 ] as const;
 type VerifyField = (typeof VERIFY_FIELDS)[number][0];
 
@@ -63,11 +69,7 @@ type VerifyAthlete = Record<VerifyField, string | number | null> & {
 
 // ---------- validation ----------
 
-const jersey = z
-  .number("Jersey number must be a number")
-  .int("Jersey number must be a whole number")
-  .min(0, "Jersey number must be between 0 and 99")
-  .max(99, "Jersey number must be between 0 and 99");
+const jersey = jerseySchema;
 
 const codeSchema = z
   .string()
@@ -76,7 +78,7 @@ const codeSchema = z
   .regex(/^[A-Za-z0-9_-]+$/, "A profile code only has letters, numbers, - and _");
 
 const newPlayerSchema = z.object({
-  full_name: z.string().min(1, "Full name is required").max(100, "Full name can be at most 100 characters"),
+  full_name: fullNameSchema,
   playing_position: z.enum(POSITIONS).nullable(),
   region: z.string().max(100, "Region can be at most 100 characters").nullable(),
   date_of_birth: z.iso
@@ -151,6 +153,7 @@ export default function TeamPage() {
   const [labels, setLabels] = useState<Partial<Record<VerifyField, ProvenanceKind>>>({});
   const [checked, setChecked] = useState<VerifyField[]>([]);
   const [verifyMsg, setVerifyMsg] = useState<Msg>(null);
+  const [fix14, setFix14] = useState(false);
   const [listMsg, setListMsg] = useState<Msg>(null);
 
   const [busy, setBusy] = useState("");
@@ -265,7 +268,20 @@ export default function TeamPage() {
       // Without the value there is nothing to verify, so the date of birth shows no tick box
       setVerifyMsg({ kind: "warning", text: `The date of birth could not be loaded: ${(err as Error).message}` });
     }
-    setVerifyAthlete({ ...(a.data as unknown as Omit<VerifyAthlete, "date_of_birth">), date_of_birth: dob } as VerifyAthlete);
+    // Outside stats and the technical evaluation (fix 14): the stats are a list, so they are read on their own
+    let extras: Record<string, string | null> = {};
+    try {
+      const installed = await hasFix14(supabase);
+      setFix14(installed);
+      if (installed) extras = await loadRequestExtras(supabase, athleteId, FIX14_FIELDS);
+    } catch (err) {
+      setVerifyMsg({ kind: "warning", text: `Outside stats could not be loaded: ${(err as Error).message}` });
+    }
+    setVerifyAthlete({
+      ...(a.data as unknown as Omit<VerifyAthlete, "date_of_birth">),
+      date_of_birth: dob,
+      ...extras,
+    } as VerifyAthlete);
   }
 
   // Runs a save, shows "Saved." or "Error: ...", then refreshes the roster
@@ -289,19 +305,8 @@ export default function TeamPage() {
   const jerseyTaken = (n: number) =>
     `Jersey number ${n} is already taken on this team for this season. Choose another number.`;
 
-  // A roster insert, with the database's duplicate error turned into plain words
-  async function addToRoster(athleteId: string, jerseyNumber: number) {
-    const { error } = await supabase.from("roster_entry").insert({
-      team_id: teamId,
-      season_id: seasonId,
-      athlete_id: athleteId,
-      jersey_number: jerseyNumber,
-    });
-    if (error?.code === "23505") {
-      return "This player or jersey number is already on this team's roster for this season.";
-    }
-    return error?.message ?? null;
-  }
+  // A roster insert, with the database's duplicate error turned into plain words (shared with the box score screen)
+  const addToRoster = (athleteId: string, jerseyNumber: number) => addRosterEntry(supabase, { teamId, seasonId, athleteId, jerseyNumber });
 
   async function findPlayer(e: React.FormEvent) {
     e.preventDefault();
@@ -362,39 +367,11 @@ export default function TeamPage() {
       return setNewMsg({ kind: "error", text: jerseyTaken(jersey_number) });
     }
 
+    // The same function the box score review screen uses for "Add to roster"
     const ok = await run("new", setNewMsg, async () => {
-      // The id is made here so the roster entry can be added straight after,
-      // even before the database lets this manager read the new athlete back.
-      if (typeof crypto?.randomUUID !== "function") {
-        return "This browser can't create a new player here. Open the site over https and try again.";
-      }
-      const athleteId = crypto.randomUUID();
-
-      const { error: athleteError } = await supabase.from("athlete").insert({
-        id: athleteId,
-        ...facts,
-        user_id: null,
-        created_by: userId,
-        public_profile: false,
-      });
-      if (athleteError) return athleteError.message;
-
-      const rosterError = await addToRoster(athleteId, jersey_number);
-      if (rosterError) return `The player was created but not added to the roster: ${rosterError}`;
-
-      // Now on this team's roster, so the team may label these details as verified
-      const rows = Object.entries(facts)
-        .filter(([, v]) => v !== null && v !== "")
-        .map(([field]) => ({
-          table_name: "athlete",
-          record_id: athleteId,
-          field_name: field,
-          provenance: "team_verified",
-          set_by: userId,
-        }));
-      const { error: provError } = await supabase.from("field_provenance").insert(rows);
-      if (provError) return `The player was added, but their details were not labelled Team-Verified: ${provError.message}`;
-      return null;
+      const result = await createRosterPlayer(supabase, { teamId, seasonId, userId, facts, jerseyNumber: jersey_number });
+      if (!result.ok) return result.error;
+      return result.warning ?? null;
     });
     if (ok) setNewPlayer(emptyNewPlayer);
   }
@@ -485,6 +462,9 @@ export default function TeamPage() {
       </div>
 
       {setupError && <StatusMessage msg={{ kind: "error", text: `Could not load everything: ${setupError}` }} />}
+
+      {/* Requests from players who chose this person to check their details */}
+      <VerificationRequests userId={userId} teamIds={teams.map((t) => t.id)} />
 
       {teams.length === 0 ? (
         <SectionCard title="No team yet">
@@ -693,9 +673,9 @@ export default function TeamPage() {
                 {verifyAthlete && (
                   <>
                     <ul className="flex flex-col gap-2">
-                      {VERIFY_FIELDS.map(([field, label]) => {
+                      {VERIFY_FIELDS.filter(([f]) => fix14 || !FIX14_FIELDS.includes(f)).map(([field, label]) => {
                         const value = displayValue(field, verifyAthlete[field]);
-                        const kind = labels[field] ?? "player_provided";
+                        const kind = outsideKind(labels[field] ?? "player_provided");
                         const canVerify = value !== null && kind !== "team_verified";
                         const inputId = `verify-${field}`;
                         return (
@@ -715,7 +695,7 @@ export default function TeamPage() {
                             )}
                             <label htmlFor={canVerify ? inputId : undefined} className="flex min-w-0 flex-1 flex-col gap-1">
                               <span className="text-sm text-steel">{label}</span>
-                              <span className="font-semibold break-words">{value ?? "Not filled in"}</span>
+                              <span className="font-semibold break-words whitespace-pre-line">{value ?? "Not filled in"}</span>
                               {field === "date_of_birth" && (
                                 <span className="text-sm text-steel">Private. Not shown to the public.</span>
                               )}

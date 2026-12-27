@@ -87,3 +87,46 @@ export function guessOurTable(teams: Pick<SheetTeam, "name" | "abbreviation">[],
   const winners = scores.flatMap((s, i) => (s === best ? [i] : []));
   return winners.length === 1 ? winners[0] : null;
 }
+
+// ---------- near matches ("Did you mean ...?") ----------
+
+// Letters that must change to turn a into b (insert, delete or replace one letter at a time)
+export function editDistance(a: string, b: string) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+// Spaces, case, accents and word order don't count
+const compact = (name: string) => normaliseName(name).replace(/ /g, "");
+const compactSorted = (name: string) => tokenKey(name).replace(/ /g, "");
+
+// How many letters may differ: two for names of 8 letters or more, one for 5 to 7, none for shorter names
+const allowedDifference = (length: number) => (length >= 8 ? 2 : length >= 5 ? 1 : 0);
+
+export type Candidate = { athlete_id: string; full_name: string; jersey_number: number | null; source: "roster" | "earlier" };
+export type NearMatch = Candidate & { difference: number };
+
+// Players whose names are the same or nearly the same as the sheet's, closest first. For example
+// "SAM AGUTU" finds "Sam Gutu" (one letter). `exclude` holds players already matched to another row.
+export function nearMatches(name: string, candidates: Candidate[], exclude: Set<string> = new Set()): NearMatch[] {
+  const a = compact(name);
+  const aSorted = compactSorted(name);
+  if (!a) return [];
+  const seen = new Set<string>();
+  const out: NearMatch[] = [];
+  for (const c of candidates) {
+    if (exclude.has(c.athlete_id) || seen.has(c.athlete_id)) continue;
+    const difference = Math.min(editDistance(a, compact(c.full_name)), editDistance(aSorted, compactSorted(c.full_name)));
+    if (difference <= allowedDifference(Math.min(a.length, compact(c.full_name).length))) {
+      seen.add(c.athlete_id);
+      out.push({ ...c, difference });
+    }
+  }
+  // Closest first; on a tie, players on this season's roster before earlier ones
+  return out.sort((x, y) => x.difference - y.difference || (x.source === y.source ? 0 : x.source === "roster" ? -1 : 1));
+}

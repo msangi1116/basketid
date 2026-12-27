@@ -1,8 +1,10 @@
-# BasketID design guide ("Tanzania Night")
+# BasketID design guide ("Electric Court", was "Tanzania Night")
 
 Claude Code: read this file before changing any page. Keep the code you already have working. Only change how pages look and how information is arranged. Do not change database tables or security rules.
 
 ## 1. Colours (Tailwind v4 tokens)
+
+> **Update, December 2026: "Electric Court".** The live colours are in `src/app/globals.css`, which is the source of truth; the block below is the first version. Changes: page `#06121F` (midnight court), cards `#0C2236`, tiles `#133251`, borders `#2B4C69`, input borders `#7597B3`, secondary text `#BCCBD8`; gold `ball` and orange `circuit` are unchanged; new lime accent `pulse` `#B8F44A` (highlights, "live" dots, tips) and court greens `pitch` `#0E6B45` / `pitch-deep` `#0A4F34` (artwork and gradients only, never text). Measured contrast on cards: off-white 15.1:1, secondary text 9.8:1 (7.9:1 on tiles), gold 10.4:1, orange-soft 9.2:1, lime 12.4:1, input border 5.3:1. Light mode now uses midnight ink `#0C2238` (15.2:1 on paper), `ink-soft` `#456076` (6.2:1) and deep lime `#2F6A12` (6.2:1) as the light `pulse`. The basketball artwork (`src/components/Art.tsx`, `HeroCourt.tsx`) keeps its own fixed colours in both themes, like the printed Player Card.
 
 Put this in `src/app/globals.css` (keep the existing `@import "tailwindcss";` at the top):
 
@@ -87,3 +89,23 @@ Age group (derived from date of birth on the server), wingspan, weight, secondar
 
 - Favicon `src/app/icon.svg` and the logo marks in `public/brand/` use the palette: background `#07140F`, gold `#FFC72C` and orange `#FF8A3D`. Update them by hand if the palette changes.
 - Printed Player Card (`/p/[code]/card`): white paper, dark text, gold `#E0A800` for the border and jersey number, and dark gold `#7A5A00` for accent text (6.4:1 on white).
+
+## 10. Language (English / Kiswahili)
+
+- Text is written as a pair next to where it is shown: `<T en="Sign in" sw="Ingia" />` (also fine inside server components) or `const t = useT(); t("Sign in", "Ingia")` for attributes. A page without pairs simply stays in English. The choice is kept in `localStorage` (`basketid-lang`), defaults to Kiswahili when the browser is set to it, and sets `<html lang>`. The button is `LanguageToggle` in the top bar.
+- Translated so far: home, menu, footer, `/how-it-works`, sign-in, dashboard shell and player dashboard, trust label names. Still English: profile, team, admin and upload forms, chart text, and the manager and admin dashboard bodies.
+- Step-by-step guide text, trust label texts, game states and FAQ live in `src/lib/guide-content.ts` so the home page and the guide share one source.
+
+## 11. Artwork and motion
+
+- No photos: the court, hoop, ball, jersey and scoreboard are SVG drawn in code (`Art.tsx`, `HeroCourt.tsx`). Tap the ball on the home page to take a shot.
+- Motion is CSS only and stops with "reduce motion" (see the end of `globals.css`). Small helpers: scroll progress bar and back-to-top button (`SiteChrome`), count-up numbers (`CountUp`), ticker, tabs (`RoleTabs`), FAQ with `<details>`.
+- Poster artwork (`Scene.tsx`): `Silhouette` (dunk, dribble, shoot; one colour, follows the text colour), `Sunburst` (CSS rays), `Halftone` (dots that fade), `BrushStroke` (painted blob), `WoodFloor` (court floor in perspective) and `KindArt` (one picture for each kind of board post). Used on the home page (hero, three poster cards, closing call to action) and the board header. Like `Art.tsx`, these keep their own colours in light and dark.
+- To use real photos later, add a `next/image` slot and keep the same sizes; nothing else depends on the artwork.
+
+## 12. News and opportunities board
+
+- Pages: `/board` (public, filters and search), `/board/manage` (managers submit; administrators publish, review, pin, remove). A short teaser sits on the home page and the dashboard menus link to it.
+- Database: `db/15_news_and_opportunities_board.sql` adds one table, `board_post` (kind, title, body, source_name, location, deadline, link_url, status, pinned), with RLS. Managers' posts are always `pending` until an administrator publishes them; the database forces this, not the app. Scouts have no account type, so an administrator posts for them and writes their organisation in `source_name`.
+- Safety: text is shown as plain text (React escapes it), links must start with `https://` and open with `rel="noopener noreferrer nofollow ugc"`, an opportunity card reminds readers to check with the organiser before paying or travelling, and each person may have at most 5 posts waiting for review.
+- Inserts from the app must not ask for the new row back (`.insert(...).select()`): a manager cannot read a pending row of someone else's, and Postgres applies the read rules to the returned row. The author can read his own posts.

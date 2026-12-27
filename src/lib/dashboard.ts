@@ -137,7 +137,7 @@ export const VERIFIABLE_FIELDS = [
 // How many of the player's filled-in verifiable fields carry each label.
 // Empty fields are left out: there is nothing to trust or distrust yet.
 export function trustMix(values: FieldValues, labelOf: (field: string) => ProvenanceKind) {
-  const mix: Record<ProvenanceKind, number> = { player_provided: 0, team_verified: 0, game_derived: 0 };
+  const mix: Record<ProvenanceKind, number> = { player_provided: 0, team_verified: 0, coach_verified: 0, game_derived: 0 };
   for (const f of VERIFIABLE_FIELDS) if (isFilled(f, values[f])) mix[labelOf(f)] += 1;
   return mix;
 }
@@ -159,7 +159,7 @@ export function profileChecklist(input: {
     { label: "Write a short About me", done: isFilled("bio", v.bio), href: "/profile" },
     { label: "Add a highlight video link", done: input.highlights > 0, href: "/profile" },
     { label: "Join a team roster (ask your team manager)", done: input.onRoster, href: "/profile" },
-    { label: "Get details verified by your team", done: input.teamVerifiedFields > 0, href: "/dashboard#trust" },
+    { label: "Get details verified by your team or a coach", done: input.teamVerifiedFields > 0, href: "/profile#verification" },
     { label: "Make your profile public", done: input.isPublic, href: "/profile#visibility" },
   ];
 }

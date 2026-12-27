@@ -9,6 +9,7 @@ import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import { Columns } from "@/components/charts";
 import { formatGameDate } from "@/lib/box-scores";
 import { athletesPerMonth, openDiscrepancies, type MonthCount } from "@/lib/dashboard";
+import { useT } from "@/components/T";
 import { DashboardHeading, Empty, Figure, tableClass, tdClass, thClass } from "./parts";
 
 // League administrators only (the database lets only them read audit_log and every submission).
@@ -86,6 +87,7 @@ const formatTime = (t: string) =>
   new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function AdminDashboard() {
+  const t = useT();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [chain, setChain] = useState<Msg>(null);
@@ -116,9 +118,9 @@ export default function AdminDashboard() {
     );
   }
 
-  const heading = <DashboardHeading kicker="League administrator" title="League overview" />;
+  const heading = <DashboardHeading kicker={t("League administrator", "Msimamizi wa ligi")} title={t("League overview", "Muhtasari wa ligi")} />;
   if (error) return <>{heading}<StatusMessage msg={{ kind: "error", text: `Could not load the dashboard: ${error}` }} /></>;
-  if (!data) return <>{heading}<p role="status" className="text-steel">Loading the league…</p></>;
+  if (!data) return <>{heading}<p role="status" className="text-steel">{t("Loading the league…", "Inapakia ligi…")}</p></>;
 
   const newThisMonth = data.months.at(-1)?.count ?? 0;
 
@@ -127,18 +129,18 @@ export default function AdminDashboard() {
       {heading}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Figure label="Athletes" value={data.athletes} note={`${newThisMonth} new this month`} />
-        <Figure label="Teams" value={data.teams} />
-        <Figure label="Official games" value={data.officialGames} />
-        <Figure label="Open discrepancies" value={data.discrepancies.length} note="disputed, not yet Official" />
+        <Figure tone="light" label="Athletes" value={data.athletes} note={`${newThisMonth} new this month`} />
+        <Figure tone="light" label="Teams" value={data.teams} />
+        <Figure tone="light" label="Official games" value={data.officialGames} />
+        <Figure tone="light" label="Open discrepancies" value={data.discrepancies.length} note="disputed, not yet Official" />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <SectionCard title="New athletes">
+        <SectionCard tone="light" title={t("New athletes", "Wachezaji wapya")}>
           <Columns title={`New athlete profiles in each of the last ${MONTHS} months`} data={data.months.map((m) => ({ label: m.label, value: m.count }))} />
         </SectionCard>
 
-        <SectionCard title="Open discrepancies">
+        <SectionCard title={t("Open discrepancies", "Tofauti zilizo wazi")}>
           {data.discrepancies.length === 0 ? (
             <Empty>No disputed games. Every pair of box scores either matches or is still waiting for the other team.</Empty>
           ) : (
@@ -159,7 +161,7 @@ export default function AdminDashboard() {
         </SectionCard>
       </div>
 
-      <SectionCard title="Audit log">
+      <SectionCard title={t("Audit log", "Kumbukumbu za ukaguzi")}>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <Button onClick={verifyChain} disabled={checking}>
             {checking ? "Checking…" : "Verify audit chain"}

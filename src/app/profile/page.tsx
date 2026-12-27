@@ -15,6 +15,8 @@ import PhotoUploader from "@/components/PhotoUploader";
 import GalleryEditor from "@/components/GalleryEditor";
 import { isPhotoPath, photoUrl } from "@/lib/photos";
 import { SOCIAL, type SocialKey, cleanHandle, isValidHandle } from "@/lib/social";
+import VerificationPanel from "./VerificationPanel";
+import OutsideStatsPanel from "./OutsideStatsPanel";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 const POSITION_NAMES: Record<string, string> = {
@@ -888,7 +890,7 @@ export default function ProfilePage() {
                   spellCheck={false}
                   maxLength={200}
                   aria-invalid={invalid}
-                  className={invalid ? "border-[#FF8F8F]" : ""}
+                  className={invalid ? "border-bad-line" : ""}
                   hint={invalid ? `Error: only ${SOCIAL[key].rule}.` : `Only ${SOCIAL[key].rule}.`}
                   value={form[formKey]}
                   onChange={(e) => set(formKey, e.target.value)}
@@ -973,7 +975,7 @@ export default function ProfilePage() {
                     maxLength={500}
                     hint={badUrl ? "Error: the link must start with https://" : "Only https:// links are accepted."}
                     aria-invalid={badUrl}
-                    className={badUrl ? "border-[#FF8F8F]" : ""}
+                    className={badUrl ? "border-bad-line" : ""}
                     value={row.url}
                     onChange={(e) => updateRow(setHighlights, row.key, { url: e.target.value })}
                   />
@@ -1038,7 +1040,13 @@ export default function ProfilePage() {
         </div>
       </form>
 
-      {/* 13. Public page */}
+      {/* 13. Outside-league stats and technical evaluation (fix 14; saved on their own, not with the form) */}
+      {athlete && <OutsideStatsPanel athleteId={athlete.id} />}
+
+      {/* 14. PDF, profile type and verification requests (saved on their own, not with the form) */}
+      {athlete && <VerificationPanel athleteId={athlete.id} />}
+
+      {/* 15. Public page */}
       {athlete?.public_profile && qr && (
         <SectionCard id="public-page" title="My public page">
           <div className="flex flex-col items-center gap-4">
@@ -1070,7 +1078,7 @@ export default function ProfilePage() {
             )}
             <p className="flex flex-wrap items-center gap-2 text-sm text-steel">
               Everything you enter here shows as <ProvenanceChip kind="player_provided" /> until your
-              team verifies it.
+              team, or a coach you choose, verifies it.
             </p>
           </div>
         </SectionCard>
@@ -1095,7 +1103,7 @@ function Message({ kind, text }: { kind: "success" | "error"; text: string }) {
     <div
       role={isError ? "alert" : "status"}
       className={`rounded-xl border bg-surface px-4 py-3 text-sm ${
-        isError ? "border-[#FF8F8F] text-[#FFA3A3]" : "border-[#6EE7A8] text-[#8EF0BE]"
+        isError ? "border-bad-line text-bad" : "border-ok-line text-ok"
       }`}
     >
       {isError ? (

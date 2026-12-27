@@ -76,7 +76,7 @@ export function filtersToParams(f: PlayerFilters) {
 // Age group and verified status are worked out per player after the database search
 export const needsPerPlayerCheck = (f: PlayerFilters) => Boolean(f.ageGroup) || f.verified;
 
-// Athlete ids that have at least one field whose current label is Team-Verified.
+// Athlete ids that have at least one field whose current label is Team-Verified or Coach-Verified.
 // Rows must come newest first: the first row seen for a field is its current label (newest label wins).
 export function verifiedAthletes(rows: (ProvenanceRow & { record_id: string })[]) {
   const seen = new Set<string>();
@@ -85,7 +85,7 @@ export function verifiedAthletes(rows: (ProvenanceRow & { record_id: string })[]
     const key = `${r.record_id}|${r.field_name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (r.provenance === "team_verified") verified.add(r.record_id);
+    if (r.provenance === "team_verified" || r.provenance === "coach_verified") verified.add(r.record_id);
   }
   return verified;
 }

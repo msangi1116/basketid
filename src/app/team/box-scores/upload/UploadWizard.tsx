@@ -16,11 +16,14 @@ import {
   type Extraction,
   type ParseResponse,
 } from "@/lib/boxscore-sheet";
-import { guessOurTable, matchRows, type RosterOption } from "@/lib/boxscore-match";
+import { guessOurTable, matchRows, type Candidate, type RosterOption } from "@/lib/boxscore-match";
+import { ROSTER_FROM_UPLOAD, rosterAddBlocked } from "@/lib/roster";
+import RosterAdd from "./RosterAdd";
 import {
   COUNT_KEYS,
   PAIR_KEYS,
   allPass,
+  assignRow,
   fromEditRow,
   gameMinutesFromQuarters,
   parseCount,
@@ -90,7 +93,7 @@ function Steps({ step }: { step: Step }) {
 // An error with the way out the brief asks for: type the box score by hand
 function ErrorBox({ text }: { text: string }) {
   return (
-    <div role="alert" className="flex flex-col gap-2 rounded-xl border border-[#FF8F8F] bg-surface px-4 py-3 text-sm text-[#FFA3A3]">
+    <div role="alert" className="flex flex-col gap-2 rounded-xl border border-bad-line bg-surface px-4 py-3 text-sm text-bad">
       <p>
         <span className="font-semibold">Error: </span>
         {text}
@@ -108,6 +111,9 @@ export default function UploadWizard({
   teamName,
   games,
   roster,
+  earlierPlayers,
+  seasonId,
+  reloadRoster,
   onSubmitted,
 }: {
   userId: string;
@@ -115,6 +121,11 @@ export default function UploadWizard({
   teamName: string;
   games: WizardGame[];
   roster: RosterOption[];
+  // The team's players from earlier seasons, for "Did you mean ...?"
+  earlierPlayers: Candidate[];
+  // The newest season: the only roster players can be added to from here
+  seasonId: string;
+  reloadRoster: () => Promise<void>;
   onSubmitted: () => void;
 }) {
   const [step, setStep] = useState<Step>("upload");
@@ -446,6 +457,18 @@ export default function UploadWizard({
 
           {ourIndex !== null && (
             <>
+              <RosterAdd
+                rows={rows}
+                roster={roster}
+                earlier={earlierPlayers}
+                teamId={teamId}
+                seasonId={seasonId}
+                userId={userId}
+                blocked={rosterAddBlocked({ setting: ROSTER_FROM_UPLOAD, gameLocked: isLocked(game.own, game.status), newestSeason: seasonId !== "" })}
+                reloadRoster={reloadRoster}
+                onMatch={(index, athleteId) => setRows((rs) => assignRow(rs, index, athleteId))}
+              />
+
               <SectionCard title="Players">
                 <p className="mb-3 text-sm text-steel">
                   Every cell can be corrected. Shots are made/attempted, as on the sheet. Rows are matched to your roster by name, then by jersey number.
@@ -555,7 +578,7 @@ export default function UploadWizard({
                     <li key={c.id} className="flex items-start gap-3 rounded-xl bg-raised p-3 text-sm">
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${
-                          c.pass ? "border-[#6EE7A8] text-[#8EF0BE]" : "border-ball text-ball-soft"
+                          c.pass ? "border-ok-line text-ok" : "border-ball text-ball-soft"
                         }`}
                       >
                         {c.pass ? "Pass" : "Fix"}

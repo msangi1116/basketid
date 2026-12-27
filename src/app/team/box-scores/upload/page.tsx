@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase-browser";
 import DashboardShell from "@/components/DashboardShell";
 import SectionCard from "@/components/SectionCard";
 import Button from "@/components/Button";
-import type { RosterOption } from "@/lib/boxscore-match";
+import type { Candidate, RosterOption } from "@/lib/boxscore-match";
 import UploadWizard, { type WizardGame } from "./UploadWizard";
 
 // Team managers (and league administrators) upload a photographed FIBA box score, check it, and submit it
@@ -21,6 +21,8 @@ export default function UploadBoxScorePage() {
   const [season, setSeason] = useState<{ id: string; name: string } | null>(null);
   const [games, setGames] = useState<WizardGame[]>([]);
   const [roster, setRoster] = useState<RosterOption[]>([]);
+  // The team's players from earlier seasons, for "Did you mean ...?" before adding someone new
+  const [earlier, setEarlier] = useState<Candidate[]>([]);
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
@@ -52,23 +54,42 @@ export default function UploadBoxScorePage() {
   }, []);
 
   // The chosen team's games and roster for the newest season
+  // This season's roster, and the team's players from earlier seasons who are not on it
+  async function loadRoster(team: string, seasonId: string) {
+    const { data, error } = await supabase
+      .from("roster_entry")
+      .select("athlete_id, jersey_number, season_id, athlete:athlete_id(full_name)")
+      .eq("team_id", team)
+      .order("jersey_number");
+    if (error) {
+      setLoadError(error.message);
+      return;
+    }
+    const rows = (data as unknown as { athlete_id: string; jersey_number: number | null; season_id: string; athlete: { full_name: string } | null }[] | null) ?? [];
+    const toPlayer = (x: (typeof rows)[number]) => ({ athlete_id: x.athlete_id, jersey_number: x.jersey_number, full_name: x.athlete?.full_name ?? "Hidden player" });
+    const current = rows.filter((x) => x.season_id === seasonId).map(toPlayer);
+    const onRoster = new Set(current.map((p) => p.athlete_id));
+    const past = new Map<string, Candidate>();
+    for (const x of rows) {
+      if (x.season_id === seasonId || onRoster.has(x.athlete_id) || !x.athlete) continue;
+      past.set(x.athlete_id, { ...toPlayer(x), source: "earlier" });
+    }
+    setRoster(current);
+    setEarlier([...past.values()]);
+  }
+
   async function loadTeam(team: string, seasonId: string) {
     setLoadError("");
-    const [g, r] = await Promise.all([
+    const [g] = await Promise.all([
       supabase
         .from("game")
         .select("id, game_date, status, home_team_id, away_team_id")
         .eq("season_id", seasonId)
         .or(`home_team_id.eq.${team},away_team_id.eq.${team}`)
         .order("game_date", { ascending: false }),
-      supabase
-        .from("roster_entry")
-        .select("athlete_id, jersey_number, athlete:athlete_id(full_name)")
-        .eq("team_id", team)
-        .eq("season_id", seasonId)
-        .order("jersey_number"),
+      loadRoster(team, seasonId),
     ]);
-    if (g.error || r.error) setLoadError((g.error ?? r.error)!.message);
+    if (g.error) setLoadError(g.error.message);
     const gameRows = (g.data as { id: string; game_date: string; status: string | null; home_team_id: string; away_team_id: string }[] | null) ?? [];
     const ids = gameRows.map((x) => x.id);
     const teamIds = [...new Set(gameRows.flatMap((x) => [x.home_team_id, x.away_team_id]))];
@@ -87,13 +108,6 @@ export default function UploadBoxScorePage() {
         own: subOf.get(x.id),
       }))
     );
-    setRoster(
-      ((r.data as unknown as { athlete_id: string; jersey_number: number | null; athlete: { full_name: string } | null }[] | null) ?? []).map((x) => ({
-        athlete_id: x.athlete_id,
-        jersey_number: x.jersey_number,
-        full_name: x.athlete?.full_name ?? "Hidden player",
-      }))
-    );
   }
 
   useEffect(() => {
@@ -101,6 +115,8 @@ export default function UploadBoxScorePage() {
     (async () => {
       await loadTeam(teamId, season.id);
     })();
+    // Reload only when the team or season changes; loadTeam only uses setters and these two values
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId, season]);
 
   return (
@@ -145,7 +161,7 @@ export default function UploadBoxScorePage() {
               </select>
             </label>
           )}
-          {loadError && <p role="alert" className="text-sm text-[#FFA3A3]">Could not load everything: {loadError}</p>}
+          {loadError && <p role="alert" className="text-sm text-bad">Could not load everything: {loadError}</p>}
           <UploadWizard
             key={teamId}
             userId={userId}
@@ -153,6 +169,12 @@ export default function UploadBoxScorePage() {
             teamName={teams.find((t) => t.id === teamId)?.name ?? ""}
             games={games}
             roster={roster}
+            earlierPlayers={earlier}
+            // The upload page only ever uses the newest season (see the season query above)
+            seasonId={season?.id ?? ""}
+            reloadRoster={async () => {
+              if (season) await loadRoster(teamId, season.id);
+            }}
             onSubmitted={() => season && loadTeam(teamId, season.id)}
           />
         </>

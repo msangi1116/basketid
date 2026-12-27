@@ -121,6 +121,7 @@ describe("profile completeness, checklist and trust mix", () => {
     expect(trustMix({ full_name: "Asha", region: "Arusha", wingspan_cm: null }, label)).toEqual({
       player_provided: 1,
       team_verified: 1,
+      coach_verified: 0,
       game_derived: 0,
     });
   });

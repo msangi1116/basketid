@@ -1,9 +1,9 @@
 export type Msg = { kind: "success" | "warning" | "error"; text: string } | null;
 
 const STYLES = {
-  success: { className: "border-[#6EE7A8] text-[#8EF0BE]", prefix: "" },
+  success: { className: "border-ok-line text-ok", prefix: "" },
   warning: { className: "border-ball text-ball-soft", prefix: "Check: " },
-  error: { className: "border-[#FF8F8F] text-[#FFA3A3]", prefix: "Error: " },
+  error: { className: "border-bad-line text-bad", prefix: "Error: " },
 };
 
 // "Saved." in green, "Check: ..." in orange or "Error: ..." in red.
