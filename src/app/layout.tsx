@@ -1,6 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Inter } from "next/font/google";
 import "./globals.css";
+import { LangSync } from "@/components/T";
+import SiteChrome from "@/components/SiteChrome";
 
 const barlow = Barlow_Condensed({
   variable: "--font-barlow",
@@ -22,6 +24,11 @@ export const metadata: Metadata = {
     "Verified digital identity and career records for emerging basketball players in Tanzania.",
 };
 
+// Colour of the phone's address bar
+export const viewport: Viewport = {
+  themeColor: "#06121F",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -29,7 +36,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${barlow.variable} ${inter.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <head>
+        {/* Applies the saved theme and language before the page is drawn, so there is no flash */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("basketid-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;var l=localStorage.getItem("basketid-lang");if(l==="sw"||l==="en")document.documentElement.lang=l}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className="min-h-full flex flex-col overflow-x-clip">
+        <LangSync />
+        {children}
+        <SiteChrome />
+      </body>
     </html>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import Button from "./Button";
+import T from "./T";
 
 // Only changes which buttons are shown. The database rules decide what each role may really do.
 
@@ -39,11 +40,30 @@ export function useAccount() {
 }
 
 // The main button in the home page hero. Shows the signed-out button while loading so nothing jumps.
-export function HeroAccountButton() {
+export function HeroAccountButton({ className = "" }: { className?: string }) {
   const { signedIn, role } = useAccount();
 
-  if (signedIn && role === "player") return <Button href="/profile">My profile</Button>;
-  if (signedIn && role === "team_manager") return <Button href="/team">My team</Button>;
-  if (signedIn && role === "league_admin") return <Button href="/admin">Admin</Button>;
-  return <Button href="/auth">Create your profile</Button>;
+  if (signedIn && role === "player")
+    return (
+      <Button href="/profile" className={className}>
+        <T en="My profile" sw="Wasifu wangu" />
+      </Button>
+    );
+  if (signedIn && role === "team_manager")
+    return (
+      <Button href="/team" className={className}>
+        <T en="My team" sw="Timu yangu" />
+      </Button>
+    );
+  if (signedIn && role === "league_admin")
+    return (
+      <Button href="/admin" className={className}>
+        <T en="Admin" sw="Msimamizi" />
+      </Button>
+    );
+  return (
+    <Button href="/auth" className={`shine ${className}`}>
+      <T en="Create your profile" sw="Fungua wasifu wako" />
+    </Button>
+  );
 }
