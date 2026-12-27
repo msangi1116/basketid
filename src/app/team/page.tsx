@@ -15,6 +15,8 @@ import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import BoxScores from "./BoxScores";
 import VerificationRequests from "./VerificationRequests";
 import { addRosterEntry, createRosterPlayer, fullNameSchema, jerseySchema } from "@/lib/roster";
+import { FIX14_FIELDS, hasFix14, loadRequestExtras } from "@/lib/verification";
+import { SECTION_TITLE, outsideKind } from "@/lib/external-stats";
 
 // This page only hides team tools from the screen.
 // The database security rules decide what a user may really read and write.
@@ -39,6 +41,9 @@ const VERIFY_FIELDS = [
   ["weight_kg", "Weight"],
   ["dominant_hand", "Dominant hand"],
   ["region", "Region"],
+  // Fix 14. Read on their own (see loadVerify), shown only once fix 14 is installed
+  ["external_stats", SECTION_TITLE],
+  ["technical_evaluation", "Technical evaluation"],
 ] as const;
 type VerifyField = (typeof VERIFY_FIELDS)[number][0];
 
@@ -148,6 +153,7 @@ export default function TeamPage() {
   const [labels, setLabels] = useState<Partial<Record<VerifyField, ProvenanceKind>>>({});
   const [checked, setChecked] = useState<VerifyField[]>([]);
   const [verifyMsg, setVerifyMsg] = useState<Msg>(null);
+  const [fix14, setFix14] = useState(false);
   const [listMsg, setListMsg] = useState<Msg>(null);
 
   const [busy, setBusy] = useState("");
@@ -262,7 +268,20 @@ export default function TeamPage() {
       // Without the value there is nothing to verify, so the date of birth shows no tick box
       setVerifyMsg({ kind: "warning", text: `The date of birth could not be loaded: ${(err as Error).message}` });
     }
-    setVerifyAthlete({ ...(a.data as unknown as Omit<VerifyAthlete, "date_of_birth">), date_of_birth: dob } as VerifyAthlete);
+    // Outside stats and the technical evaluation (fix 14): the stats are a list, so they are read on their own
+    let extras: Record<string, string | null> = {};
+    try {
+      const installed = await hasFix14(supabase);
+      setFix14(installed);
+      if (installed) extras = await loadRequestExtras(supabase, athleteId, FIX14_FIELDS);
+    } catch (err) {
+      setVerifyMsg({ kind: "warning", text: `Outside stats could not be loaded: ${(err as Error).message}` });
+    }
+    setVerifyAthlete({
+      ...(a.data as unknown as Omit<VerifyAthlete, "date_of_birth">),
+      date_of_birth: dob,
+      ...extras,
+    } as VerifyAthlete);
   }
 
   // Runs a save, shows "Saved." or "Error: ...", then refreshes the roster
@@ -654,9 +673,9 @@ export default function TeamPage() {
                 {verifyAthlete && (
                   <>
                     <ul className="flex flex-col gap-2">
-                      {VERIFY_FIELDS.map(([field, label]) => {
+                      {VERIFY_FIELDS.filter(([f]) => fix14 || !FIX14_FIELDS.includes(f)).map(([field, label]) => {
                         const value = displayValue(field, verifyAthlete[field]);
-                        const kind = labels[field] ?? "player_provided";
+                        const kind = outsideKind(labels[field] ?? "player_provided");
                         const canVerify = value !== null && kind !== "team_verified";
                         const inputId = `verify-${field}`;
                         return (
@@ -676,7 +695,7 @@ export default function TeamPage() {
                             )}
                             <label htmlFor={canVerify ? inputId : undefined} className="flex min-w-0 flex-1 flex-col gap-1">
                               <span className="text-sm text-steel">{label}</span>
-                              <span className="font-semibold break-words">{value ?? "Not filled in"}</span>
+                              <span className="font-semibold break-words whitespace-pre-line">{value ?? "Not filled in"}</span>
                               {field === "date_of_birth" && (
                                 <span className="text-sm text-steel">Private. Not shown to the public.</span>
                               )}

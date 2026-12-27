@@ -23,6 +23,14 @@ import {
   pdfTitle,
   splitList,
 } from "@/lib/profile-pdf";
+import { isMissingFeature } from "@/lib/verification";
+import {
+  EXTERNAL_STAT_COLUMNS,
+  EXTERNAL_STATS_FIELD,
+  TECHNICAL_EVALUATION_FIELD,
+  type ExternalStat,
+} from "@/lib/external-stats";
+import { OutsideStatsSection, TechnicalEvaluationSection } from "./OutsideSections";
 
 // The signed-in player's own two-page A4 profile, for sending to scouts and clubs.
 // It works for private profiles too: everything is read with the player's own permissions.
@@ -71,6 +79,9 @@ type Data = {
   highlights: Highlight[];
   gallery: string[];
   averages: Averages | null;
+  // Fix 14: kept apart from `averages`, which only come from Official BasketID games
+  outsideStats: ExternalStat[];
+  technicalEvaluation: string | null;
   qr: string;
   publicUrl: string;
 };
@@ -113,8 +124,17 @@ export default function ProfilePdfPage() {
         if (!row) return setState("no-profile");
         const athlete = row as Athlete;
 
-        const [{ mode }, labelOf, ageGroupResult, achievementResult, highlightResult, galleryResult, statResult] =
-          await Promise.all([
+        const [
+          { mode },
+          labelOf,
+          ageGroupResult,
+          achievementResult,
+          highlightResult,
+          galleryResult,
+          statResult,
+          outsideResult,
+          evaluationResult,
+        ] = await Promise.all([
             fetchProfileMode(supabase, athlete.id),
             getFieldLabels(supabase, athlete.id),
             supabase.rpc("athlete_age_group", { p_athlete: athlete.id }),
@@ -131,7 +151,13 @@ export default function ProfilePdfPage() {
               .select("points, rebounds, assists")
               .eq("athlete_id", athlete.id)
               .eq("played", true),
+            // Fix 14 (read separately, so the PDF still works on a database without it)
+            supabase.from("external_stat").select(EXTERNAL_STAT_COLUMNS).eq("athlete_id", athlete.id),
+            supabase.from("athlete").select(TECHNICAL_EVALUATION_FIELD).eq("id", athlete.id).maybeSingle(),
           ]);
+        for (const r of [outsideResult, evaluationResult]) {
+          if (r.error && !isMissingFeature(r.error)) throw new Error(r.error.message);
+        }
 
         const lines = (statResult.data as { points: number | null; rebounds: number | null; assists: number | null }[] | null) ?? [];
         const avg = (k: "points" | "rebounds" | "assists") =>
@@ -164,6 +190,9 @@ export default function ProfilePdfPage() {
             .map((p) => photoUrl(p)!)
             .slice(0, 2),
           averages,
+          outsideStats: (outsideResult.data as ExternalStat[] | null) ?? [],
+          technicalEvaluation:
+            (evaluationResult.data as { technical_evaluation?: string | null } | null)?.technical_evaluation ?? null,
           qr,
           publicUrl,
         });
@@ -201,6 +230,7 @@ export default function ProfilePdfPage() {
   }
 
   const { athlete: a, labelOf, ageGroup, achievements, highlights, gallery, averages, qr, publicUrl } = data;
+  const { outsideStats, technicalEvaluation } = data;
   const labelsOn = data.mode === "verified" && showLabels;
   const chip = (field: string) => (labelsOn ? <ProvenanceChip kind={labelOf(field)} /> : null);
   const hero = photoUrl(a.photo_path) ?? photoUrl(a.cover_path);
@@ -402,6 +432,8 @@ export default function ProfilePdfPage() {
             </section>
           )}
 
+          <OutsideStatsSection rows={outsideStats} kind={labelsOn ? labelOf(EXTERNAL_STATS_FIELD) : null} />
+
           <div className={`grid items-start gap-4 ${gallery.length ? "sm:grid-cols-[1fr_34%] print:grid-cols-[1fr_34%]" : ""}`}>
             {achievements.length > 0 && (
               <section className={panel}>
@@ -451,6 +483,11 @@ export default function ProfilePdfPage() {
               ))}
             </section>
           )}
+
+          <TechnicalEvaluationSection
+            text={technicalEvaluation}
+            kind={labelsOn ? labelOf(TECHNICAL_EVALUATION_FIELD) : null}
+          />
 
           {(highlights.length > 0 || handles.length > 0 || qr) && (
             <section className={`${panel} flex flex-col gap-4 sm:flex-row print:flex-row`}>

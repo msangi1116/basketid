@@ -16,6 +16,7 @@ import GalleryEditor from "@/components/GalleryEditor";
 import { isPhotoPath, photoUrl } from "@/lib/photos";
 import { SOCIAL, type SocialKey, cleanHandle, isValidHandle } from "@/lib/social";
 import VerificationPanel from "./VerificationPanel";
+import OutsideStatsPanel from "./OutsideStatsPanel";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 const POSITION_NAMES: Record<string, string> = {
@@ -1039,10 +1040,13 @@ export default function ProfilePage() {
         </div>
       </form>
 
-      {/* 13. PDF, profile type and verification requests (saved on their own, not with the form) */}
+      {/* 13. Outside-league stats and technical evaluation (fix 14; saved on their own, not with the form) */}
+      {athlete && <OutsideStatsPanel athleteId={athlete.id} />}
+
+      {/* 14. PDF, profile type and verification requests (saved on their own, not with the form) */}
       {athlete && <VerificationPanel athleteId={athlete.id} />}
 
-      {/* 14. Public page */}
+      {/* 15. Public page */}
       {athlete?.public_profile && qr && (
         <SectionCard id="public-page" title="My public page">
           <div className="flex flex-col items-center gap-4">

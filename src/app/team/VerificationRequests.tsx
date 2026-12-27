@@ -14,8 +14,10 @@ import {
   fieldLabel,
   isMissingFeature,
   labelForVerifier,
+  loadRequestExtras,
   requestValueText,
 } from "@/lib/verification";
+import { outsideKind } from "@/lib/external-stats";
 
 // Requests that players sent to the signed-in coach or league official (database fix 13).
 // While a request is waiting, the database lets this person read the player's profile (never the
@@ -64,9 +66,16 @@ export default function VerificationRequests({ userId, teamIds }: { userId: stri
             : Promise.resolve({ data: [] as { team_id: string }[] }),
         ]);
         if (!a.data) return null;
+        // Outside stats and the technical evaluation are read on their own (fix 14), only when asked for
+        let extras: Record<string, string | null> = {};
+        try {
+          extras = await loadRequestExtras(supabase, request.athlete_id, request.fields);
+        } catch (err) {
+          setMsg({ kind: "warning", text: `Some details could not be loaded: ${(err as Error).message}` });
+        }
         return {
           request,
-          athlete: a.data as Item["athlete"],
+          athlete: { ...(a.data as Item["athlete"]), ...extras },
           labelOf,
           ownTeam: ((roster.data as { team_id: string }[] | null) ?? []).length > 0,
         };
@@ -188,9 +197,9 @@ export default function VerificationRequests({ userId, teamIds }: { userId: stri
                         )}
                         <label htmlFor={value !== null ? id : undefined} className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="text-sm text-steel">{fieldLabel(f)}</span>
-                          <span className="font-semibold break-words">{value ?? "Not filled in"}</span>
+                          <span className="font-semibold break-words whitespace-pre-line">{value ?? "Not filled in"}</span>
                         </label>
-                        <ProvenanceChip kind={item.labelOf(f)} />
+                        <ProvenanceChip kind={outsideKind(item.labelOf(f))} />
                       </li>
                     );
                   })}

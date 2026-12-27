@@ -1,6 +1,14 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { splitList } from "@/lib/profile-pdf";
+import {
+  EXTERNAL_STAT_COLUMNS,
+  EXTERNAL_STATS_FIELD,
+  SECTION_TITLE,
+  TECHNICAL_EVALUATION_FIELD,
+  externalStatsSummary,
+  type ExternalStat,
+} from "@/lib/external-stats";
 
 // Profile type and verification requests (database fix 13).
 // The database decides who may ask whom and what a verifier may label; this file only shapes the screens.
@@ -32,13 +40,18 @@ export const REQUEST_FIELDS = [
   ["region", "Region"],
   ["former_clubs", "Former clubs"],
   ["leagues", "Leagues"],
+  // Fix 14: not athlete columns of the request query; see loadRequestExtras()
+  [EXTERNAL_STATS_FIELD, SECTION_TITLE],
+  [TECHNICAL_EVALUATION_FIELD, "Technical evaluation"],
 ] as const;
 
 export type RequestField = (typeof REQUEST_FIELDS)[number][0];
 const FIELD_NAMES = REQUEST_FIELDS.map(([f]) => f) as [RequestField, ...RequestField[]];
 export const fieldLabel = (f: string) => REQUEST_FIELDS.find(([k]) => k === f)?.[1] ?? f;
 
-// The athlete columns a verifier reads for a request (no date_of_birth)
+// The athlete columns a verifier reads for a request (no date_of_birth). The fix 14 details are read
+// separately by loadRequestExtras(), only when a request names them, so this query still works
+// on a database without fix 14.
 export const REQUEST_ATHLETE_COLUMNS =
   "id, full_name, playing_position, height_cm, wingspan_cm, weight_kg, dominant_hand, region, former_clubs, leagues, photo_path";
 
@@ -163,3 +176,53 @@ export function requestValueText(field: string, value: unknown): string | null {
       return String(value);
   }
 }
+
+// Values of the fix 14 details a request names: the technical evaluation, and the outside stats as
+// one line per season. A request can only name them once fix 14 is installed.
+export async function loadRequestExtras(
+  supabase: SupabaseClient,
+  athleteId: string,
+  fields: readonly string[]
+): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  const jobs: Promise<void>[] = [];
+  if (fields.includes(TECHNICAL_EVALUATION_FIELD)) {
+    jobs.push(
+      (async () => {
+        const { data, error } = await supabase
+          .from("athlete")
+          .select(TECHNICAL_EVALUATION_FIELD)
+          .eq("id", athleteId)
+          .maybeSingle();
+        if (error && !isMissingFeature(error)) throw new Error(error.message);
+        out[TECHNICAL_EVALUATION_FIELD] =
+          ((data as { technical_evaluation?: string | null } | null)?.technical_evaluation ?? "").trim() || null;
+      })()
+    );
+  }
+  if (fields.includes(EXTERNAL_STATS_FIELD)) {
+    jobs.push(
+      (async () => {
+        const { data, error } = await supabase
+          .from("external_stat")
+          .select(EXTERNAL_STAT_COLUMNS)
+          .eq("athlete_id", athleteId);
+        if (error && !isMissingFeature(error)) throw new Error(error.message);
+        out[EXTERNAL_STATS_FIELD] = externalStatsSummary((data as ExternalStat[] | null) ?? []);
+      })()
+    );
+  }
+  await Promise.all(jobs);
+  return out;
+}
+
+// True when the database has fix 14 (the external_stat table). Until then the screens leave out the
+// two fix 14 details, which the database would refuse in a request.
+export async function hasFix14(supabase: SupabaseClient) {
+  const { error } = await supabase.from("external_stat").select("id").limit(1);
+  if (!error) return true;
+  if (isMissingFeature(error)) return false;
+  throw new Error(error.message);
+}
+
+export const FIX14_FIELDS: readonly string[] = [EXTERNAL_STATS_FIELD, TECHNICAL_EVALUATION_FIELD];

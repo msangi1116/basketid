@@ -8,6 +8,7 @@ import { inputClass } from "@/components/FormField";
 import ProvenanceChip, { type ProvenanceKind } from "@/components/ProvenanceChip";
 import StatusMessage, { type Msg } from "@/components/StatusMessage";
 import { getFieldLabels } from "@/lib/public-athlete";
+import { outsideKind } from "@/lib/external-stats";
 import {
   PROFILE_MODES,
   REQUEST_COLUMNS,
@@ -17,9 +18,11 @@ import {
   type RequestField,
   type VerificationRequest,
   type Verifier,
+  FIX14_FIELDS,
   fetchProfileMode,
   fieldLabel,
   groupVerifiers,
+  hasFix14,
   isMissingFeature,
   requestSchema,
   verifierLabel,
@@ -40,6 +43,8 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
   const [verifiers, setVerifiers] = useState<Verifier[]>([]);
   const [requests, setRequests] = useState<VerificationRequest[]>([]);
   const [labels, setLabels] = useState<Labels | null>(null);
+  // Outside stats and the technical evaluation can be asked for once fix 14 is installed
+  const [fix14, setFix14] = useState(false);
   const [modeMsg, setModeMsg] = useState<Msg>(null);
   const [askMsg, setAskMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState("");
@@ -56,7 +61,7 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
       setInstalled(m.installed);
       setMode(m.mode);
       if (!m.installed) return;
-      const [v, r, l] = await Promise.all([
+      const [v, r, l, f14] = await Promise.all([
         supabase.rpc("list_verifiers"),
         supabase
           .from("verification_request")
@@ -64,6 +69,7 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
           .eq("athlete_id", athleteId)
           .order("created_at", { ascending: false }),
         getFieldLabels(supabase, athleteId),
+        hasFix14(supabase).catch(() => false),
       ]);
       if (v.error || r.error) {
         const err = (v.error ?? r.error)!;
@@ -73,6 +79,7 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
       setVerifiers((v.data as Verifier[] | null) ?? []);
       setRequests((r.data as VerificationRequest[] | null) ?? []);
       setLabels(() => l);
+      setFix14(f14);
     } catch (err) {
       setAskMsg({ kind: "error", text: `Could not load verification: ${(err as Error).message}` });
     }
@@ -156,6 +163,7 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
   }
 
   const groups = groupVerifiers(verifiers);
+  const askable = REQUEST_FIELDS.filter(([f]) => fix14 || !FIX14_FIELDS.includes(f));
   const toggle = (f: RequestField) =>
     setFields((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
 
@@ -259,8 +267,8 @@ export default function VerificationPanel({ athleteId }: { athleteId: string }) 
                   <fieldset>
                     <legend className="mb-2 text-sm font-semibold">Which details?</legend>
                     <ul className="flex flex-col gap-2">
-                      {REQUEST_FIELDS.map(([f, text]) => {
-                        const kind = labels?.(f) ?? "player_provided";
+                      {askable.map(([f, text]) => {
+                        const kind = outsideKind(labels?.(f) ?? "player_provided");
                         const id = `ask-${f}`;
                         return (
                           <li key={f} className="flex min-h-12 items-center gap-3 rounded-xl bg-raised px-3 py-2">
